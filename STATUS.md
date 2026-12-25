@@ -1,0 +1,29 @@
+# Status — 2026-12-25, milestone 0.1
+## Implemented in local preview
+- React/TS/Vite/Tailwind responsive learner/admin UI, PWA manifest, icon, service worker app-shell/static asset cache and push receipt/click handler.
+- Device chooser walkthrough and local remembered login/installation state.
+- 24 seed lessons, fixed levels and preview path, letter/word recognition, typed responses and known alternatives, dictation/device speech, recorded speaking (self-evaluated), Tehrani/standard practice, reading stories and original fictional headline exercises. Seed examples are unreviewed.
+- Independent browser-local account state, one-time local invite, suspension toggle, basic owner console, progress data export.
+- Real ts-fsrs scheduler per concept and skill, due queue, review, unassisted accuracy, attempt history, XP/gems, activity, basic freeze consumption and purchase, basic badges, goal preferences.
+- Glossary-assisted reader and pasted text, saved vocabulary, recall practice; real external news import and contextual AI lookup not implemented.
+- Short baseline skill-check exercise set and assessment score storage; not a validated placement test or automatic prerequisite/test-out mechanism.
+- Reminder settings and deterministic slot/quiet-hours/suppression helper; NOT actual notification scheduling/delivery.
+## Foundational server code (not deployed, not integrated, not validated)
+Dedicated Supabase migration with profile/shared content/private user rows, RLS and restricted writes, atomic AI reservation default zero; starter Edge Function for authenticated admin invite/status and own export, hard disabled by default; auth disabled public signup config. Real user redemption, profile bootstrap, deletion, session revocation, sync and authoritative learning transactions need completion. RLS and Edge Function tests against actual Postgres/Supabase are outstanding. Reminder function deliberately returns unavailable.
+## Pending, carried forward in product scope
+Production authentication and account controls, cross-device progress, server-owned attempt/FSRS/streak transactions, richer adaptive selection and prerequisite graph, robust modality placement and monthly held-out assessment; curriculum generation/400 objectives and native review; actual OpenAI structured generation/flexible grading/explanations/tutor/audio synthesis/caching/transcription; validated speech and iPhone mic; real contextual lookup/news integration and comprehension; full admin content generation/editor/review/audio/analytics/logs/limits UI; actual subscriptions/VAPID/cron, retries and delivery recheck, iOS/Android tests; secure offline mutation sync, server budget reconciliation and rate limiting, audit/exports/deletion, backup restore, security tests. No external infrastructure created.
+## Tests
+- npm test: 8 engine tests passed.
+- npm run build: TypeScript and Vite production build passed.
+- Playwright test suite authored; browser execution status below.
+- The initial missing-browser issue was resolved with a temporary Chromium installation; desktop and narrow-mobile screenshots inspected.
+- Playwright: 3 tests passed (walkthrough/attempt persistence/account separation, local one-use invitation, 390px mobile reader/vocabulary).
+- PGlite PostgreSQL test: 5 passed, with simulated Supabase auth roles and claims; actual migration compiled, cross-account read and insert denied, self promotion and browser budget/progress writes denied, suspended reads blocked, budget zero/limit enforced. This is NOT live Supabase authentication or full production security validation.
+- Versioned SQL seed file contains the same draft curriculum for eventual server-side review/publication; the SQL migration and draft seed are not applied to a remote project.
+
+## Live development infrastructure — 2026-12-25
+- Dedicated Supabase project Zaban verified healthy (US West); foundation migration applied once and draft seed loaded.
+- Verified 20/20 public tables with RLS enabled; 8 levels, 24 unpublished lessons and 147 draft exercises; 0 learner profiles; global AI budget 0 cents.
+- Explicit grants; role/status helpers moved to non-exposed zaban_private schema, budget function uses invoker privileges, foreign-key/index coverage added. Local 13 tests and build passed after these changes.
+- Security advisor: 3 intentional server-only tables with RLS and no client policies (ai_limits, audit_logs, invitations); two warnings refer to the pre-existing Supabase RLS auto-enable event-trigger function, not a Zaban RPC. No real user accounts, session auth tests, frontend adapter, or edge functions deployed. No AI expenses.
+- Hosted Auth signup settings and invitation redirect URLs must be configured separately; local config does not change hosted project. Do not publish the local preview as a real learner app.

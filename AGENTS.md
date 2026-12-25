@@ -1,0 +1,2 @@
+# Zaban agent handoff
+Read PRODUCT_SPEC.md, ARCHITECTURE.md, CURRICULUM.md, DATABASE.md, AI_INTEGRATION.md, ROADMAP.md and STATUS.md. Preserve invitation-only access, modality-specific recall, Tehrani and standard register, fast exercise flow. Never deploy or make paid calls without explicit owner approval, never embed secrets. Mark demo vs verified production clearly. Run npm test and npm run build; update STATUS honestly. Do not use research infrastructure.

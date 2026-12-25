@@ -1,0 +1,9 @@
+project_id = "zaban-local"
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+enable_signup = false
+[functions.zaban-api]
+verify_jwt = true
+[functions.reminders]
+verify_jwt = true
