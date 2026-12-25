@@ -12,6 +12,16 @@ Start by reading **PROJECT_STATUS.md** (verified current state, live environment
 - Do not use OHSU research infrastructure.
 - Mark demo vs verified production clearly in docs; update STATUS.md honestly with real test/build results.
 
+## Standing authorization
+
+The owner granted **standing, ongoing permission** (2026-12-25) to do the following **without asking each time**:
+
+- commit and push to `main` (the repo is public — never push secrets);
+- deploy the `zaban-api` Edge Function: `supabase functions deploy zaban-api --project-ref fgqbwgjnobwxeuijjqkd --yes`;
+- trigger the Pages deploy: `gh workflow run pages.yml --ref main` then `gh run watch` (the `gh` CLI is authenticated).
+
+Always run `npm run format`, `npm test`, and `npm run build` before pushing, and keep CI green. Still surface (and get a yes for) anything that spends money, is destructive/irreversible (dropping data, rotating secrets), or touches a project other than Zaban. Never expose credentials.
+
 ## Environment (verified)
 
 - Node 22+ (CI uses 22). Run `npm ci` first — dependencies are not committed.
