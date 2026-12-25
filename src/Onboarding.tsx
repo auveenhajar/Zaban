@@ -1,29 +1,31 @@
 import React, { useState } from 'react';
-import { ArrowRight, ChevronRight, Download, Menu, Monitor, Share, Smartphone } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Monitor, Smartphone } from 'lucide-react';
 import { accounts, redeem, type Account } from './local';
 import { cloudEnabled } from './cloud';
-import { Button } from './ui';
-export function Setup({ onDone }: { onDone: () => void }) {
+const installGuides: Record<string, string[]> = {
+  iPhone: [
+    'Open this page in Safari.',
+    'Tap the Share icon (the square with an arrow pointing up).',
+    'Scroll down and tap "Add to Home Screen".',
+    'Tap "Add".',
+    'Open Zaban from your Home Screen — the sign-in page appears.',
+  ],
+  Android: [
+    'Open this page in Chrome.',
+    'Tap the three-dot menu at the top right.',
+    'Tap "Install app" (or "Add to Home screen").',
+    'Tap "Install".',
+    'Open Zaban from your Home Screen — the sign-in page appears.',
+  ],
+  Desktop: [
+    'Use a current browser (Chrome, Edge, or Safari).',
+    'Look for the install icon in the address bar and click it.',
+    'Click "Install".',
+    'Open Zaban from your applications — the sign-in page appears.',
+  ],
+};
+export function Setup({ storageKey }: { storageKey: string }) {
   const [device, setDevice] = useState('');
-  const [step, setStep] = useState(0);
-  const steps =
-    device === 'iPhone'
-      ? [
-          ['Open in Safari', 'If the link opened in another app, open it in Safari.'],
-          ['Tap Share', 'Find the share icon in the browser.'],
-          ['Add to Home Screen', 'Scroll to Add to Home Screen and tap Add.'],
-        ]
-      : device === 'Android'
-        ? [
-            ['Open in Chrome', 'Use Chrome to open the invitation.'],
-            ['Open the menu', 'Tap the three-dot menu at the top right.'],
-            ['Install Zaban', 'Choose Install app or Add to Home screen.'],
-          ]
-        : [
-            ['Open your browser', 'Use a current browser.'],
-            ['Install if available', 'Look for the install icon in the address bar.'],
-            ['Launch Zaban', 'Open from your applications or bookmark the page.'],
-          ];
   return (
     <div className="setup">
       <div className="brand">
@@ -33,12 +35,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         </div>
       </div>
       <div className="setup-main">
-        <p className="eyebrow">WELCOME TO ZABAN</p>
-        <h1>
-          Make Persian
-          <br />
-          part of your day.
-        </h1>
+        <h1>Make Persian part of your day.</h1>
         <p>Build confidence in the language you know — one word, one conversation, one day at a time.</p>
         {!device ? (
           <>
@@ -46,11 +43,13 @@ export function Setup({ onDone }: { onDone: () => void }) {
             <div className="device-grid">
               {['iPhone', 'Android', 'Desktop'].map((x) => (
                 <button
+                  key={x}
                   onClick={() => {
                     setDevice(x);
-                    setStep(0);
+                    try {
+                      localStorage.setItem(storageKey, '1');
+                    } catch {}
                   }}
-                  key={x}
                 >
                   {x === 'Desktop' ? <Monitor /> : <Smartphone />}
                   {x}
@@ -58,47 +57,21 @@ export function Setup({ onDone }: { onDone: () => void }) {
                 </button>
               ))}
             </div>
-            <Button secondary onClick={onDone}>
-              Skip setup and continue <ArrowRight size={17} />
-            </Button>
           </>
         ) : (
           <>
-            <div className="phone-demo">
-              <div className="phone-bar" />
-              <div className="animated-control">
-                {step === 0 ? (
-                  <Smartphone size={50} />
-                ) : step === 1 ? (
-                  device === 'iPhone' ? (
-                    <Share size={50} />
-                  ) : (
-                    <Menu size={50} />
-                  )
-                ) : (
-                  <Download size={50} />
-                )}
-              </div>
-              <strong>{steps[step][0]}</strong>
-              <p>{steps[step][1]}</p>
-              <div className="dots">
-                {steps.map((_, i) => (
-                  <i key={i} className={i === step ? 'selected' : ''} />
-                ))}
-              </div>
-            </div>
-            <Button onClick={() => (step === 2 ? onDone() : setStep(step + 1))}>
-              {step === 2 ? 'Continue to sign in' : 'Next'} <ArrowRight size={17} />
-            </Button>
-            <Button
-              secondary
-              onClick={() => {
-                if (step) setStep(step - 1);
-                else setDevice('');
-              }}
-            >
-              Back
-            </Button>
+            <h3>{device === 'Desktop' ? 'Add Zaban to your computer' : 'Add Zaban to your Home Screen'}</h3>
+            <ol className="steps">
+              {installGuides[device].map((s, i) => (
+                <li key={i}>
+                  <span>{i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+            <button className="text-button" onClick={() => setDevice('')}>
+              <ArrowLeft size={16} /> Choose a different device
+            </button>
           </>
         )}
       </div>

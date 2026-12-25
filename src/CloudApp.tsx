@@ -68,7 +68,7 @@ import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile }
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button, urlBase64ToUint8Array } from './ui';
+import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled } from './ui';
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -77,7 +77,7 @@ export function CloudApp() {
     [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [newPassword, setNewPassword] = useState(''),
-    [setup, setSetup] = useState(!!localStorage.getItem('zaban-cloud-install-v1')),
+    [setup, setSetup] = useState(isInstalled() || !!localStorage.getItem('zaban-cloud-install-v1')),
     [busy, setBusy] = useState(false),
     [runner, setRunner] = useState<PlannedPractice | null>(null),
     [tab, setTab] = useState('Home'),
@@ -342,15 +342,7 @@ export function CloudApp() {
         </div>
       </div>
     );
-  if (!setup)
-    return (
-      <Setup
-        onDone={() => {
-          localStorage.setItem('zaban-cloud-install-v1', '1');
-          setSetup(true);
-        }}
-      />
-    );
+  if (!setup) return <Setup storageKey="zaban-cloud-install-v1" />;
   if (!auth)
     return (
       <div className="setup">

@@ -68,12 +68,12 @@ import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile }
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button } from './ui';
+import { label, nav, id, fa, say, Button, isInstalled } from './ui';
 export function App() {
   const [account, setAccount] = useState<Account | null>(
     () => active(localStorage.getItem('zaban-session') || '') || null,
   );
-  const [setup, setSetup] = useState(!!localStorage.getItem('zaban-setup') || !!account);
+  const [setup, setSetup] = useState(isInstalled() || !!localStorage.getItem('zaban-setup') || !!account);
   const [s, setS] = useState<State>(() => (account ? loadState(account.id) : fresh()));
   const [tab, setTab] = useState('Home');
   const [runner, setRunner] = useState<PlannedPractice | null>(null);
@@ -158,15 +158,7 @@ export function App() {
   function prefs(p: Partial<Prefs>) {
     setS((old) => ({ ...old, prefs: { ...old.prefs, ...p } }));
   }
-  if (!setup)
-    return (
-      <Setup
-        onDone={() => {
-          localStorage.setItem('zaban-setup', '1');
-          setSetup(true);
-        }}
-      />
-    );
+  if (!setup) return <Setup storageKey="zaban-setup" />;
   if (!account) return <Login onLogin={login} />;
   if (runner)
     return (

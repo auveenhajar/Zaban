@@ -804,11 +804,11 @@ form:not(.inline-form) {
   max-width: 490px;
   margin: 0 auto;
   min-height: 100vh;
-  padding: 30px 24px;
+  padding: 30px 24px 40px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  justify-content: space-between;
+  gap: 22px;
+  justify-content: flex-start;
 }
 .setup-main {
   display: grid;
@@ -1192,4 +1192,32 @@ form:not(.inline-form) {
 }
 .signout-button:hover {
   background: #f0f3ec;
+}
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 14px;
+  font-weight: 600;
+}
+.steps li span {
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #e2eddb;
+  color: #2b684b;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.85rem;
 }

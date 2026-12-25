@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-test('walkthrough, lesson, persisted progress and account isolation', async ({ page }) => {
+test('install walkthrough, lesson, persisted progress and account isolation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'iPhone' }).click();
-  await expect(page.getByText('Open in Safari', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await expect(page.getByText('Add Zaban to your Home Screen')).toBeVisible();
+  await expect(page.getByText(/Open this page in Safari/)).toBeVisible();
+  // The walkthrough is remembered, so a reload goes straight to sign-in.
+  await page.reload();
   await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
   await expect(page.getByText('Your dashboard')).toBeVisible();
   await page.getByRole('button', { name: 'Start placement' }).click();
@@ -31,8 +31,8 @@ test('walkthrough, lesson, persisted progress and account isolation', async ({ p
   await expect(page.getByText(/0 XP/)).toBeVisible();
 });
 test('admin local invite and redeem once', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('zaban-setup', '1'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Skip setup and continue' }).click();
   await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
   await page.getByRole('button', { name: 'Admin', exact: true }).first().click();
   await page.getByPlaceholder('Learner name').fill('Synthetic cousin');
@@ -49,8 +49,8 @@ test('admin local invite and redeem once', async ({ page }) => {
 });
 test('mobile layout and reading practice', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('zaban-setup', '1'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Skip setup and continue' }).click();
   await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
   await expect(page.getByRole('button', { name: 'Start placement' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

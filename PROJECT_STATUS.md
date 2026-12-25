@@ -24,6 +24,10 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   settings** (`reminders` action: time + two follow-ups). Push **delivery** is still not implemented.
 - **Chrome:** the greeting renders RTL (correct Farsi punctuation); the sidebar shows the account name
   above a full-width **Sign out** button.
+- **Onboarding rework:** the install walkthrough shows **all steps for a device on one page** (no
+  next/back/skip/continue), the landing copy starts at the top (no more bottom-anchored layout), the
+  forced line break and "WELCOME TO ZABAN" eyebrow are gone, and an installed app (`display-mode:
+standalone`) skips the walkthrough straight to sign-in.
 - **Web Push reminders (built + scheduled):** `reminders` Edge Function sends real push notifications
   (`npm:web-push`, VAPID), de-duplicated per device/day/slot, respecting quiet hours and skipping users
   who already practised. `pg_cron` runs it every 5 minutes. In-app setup: Profile → Daily reminders →
