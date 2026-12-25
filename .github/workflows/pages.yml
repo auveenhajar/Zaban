@@ -1,5 +1,5 @@
-# Manual only; do not enable Pages until owner approves publication.
-name: Deploy preview to GitHub Pages
+# Owner authorized invitation-only beta; never publish local preview.
+name: Deploy Zaban private beta
 on: workflow_dispatch
 permissions:
   contents: read
@@ -18,6 +18,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          VITE_ZABAN_MODE: cloud
+          VITE_SUPABASE_URL: https://fgqbwgjnobwxeuijjqkd.supabase.co
+          # Public browser key, NOT a service-role or OpenAI secret.
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_JFB_nkReuQAEbaRqcM787A_8yaQsMNM
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
