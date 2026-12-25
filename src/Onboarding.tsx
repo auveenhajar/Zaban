@@ -9,18 +9,15 @@ type InstallPrompt = { prompt: () => Promise<void>; userChoice: Promise<unknown>
 
 const installGuides: Record<Device, string[]> = {
   iPhone: [
-    'Open this page in Safari.',
-    'Tap the Share icon (the square with an arrow pointing up).',
-    'Scroll down and tap "Add to Home Screen".',
-    'Tap "Add".',
-    'Open Zaban from your Home Screen — the sign-in page appears.',
+    'Tap Share.',
+    'Tap "Add to Home Screen".',
+    'Tap "Add" in the top right.',
+    'Open Zaban from your Home Screen.',
   ],
   Android: [
-    'Open this page in Chrome.',
-    'Tap the three-dot menu at the top right.',
-    'Tap "Install app" (or "Add to Home screen").',
-    'Tap "Install".',
-    'Open Zaban from your Home Screen — the sign-in page appears.',
+    'Tap the menu (three dots, top right).',
+    'Tap "Install app".',
+    'Open Zaban from your Home Screen.',
   ],
 };
 
@@ -109,18 +106,19 @@ export function Setup({ storageKey }: { storageKey: string }) {
           <>
             <InstallAnimation device={device} />
             <h3>Add Zaban to your Home Screen</h3>
-            {device === 'Android' && installPrompt && (
+            {device === 'Android' && installPrompt ? (
               <Button onClick={() => void installNow()}>Install Zaban now</Button>
+            ) : (
+              <ol className="steps">
+                {installGuides[device].map((s, i) => (
+                  <li key={i}>
+                    <span>{i + 1}</span>
+                    {s}
+                  </li>
+                ))}
+              </ol>
             )}
-            <ol className="steps">
-              {installGuides[device].map((s, i) => (
-                <li key={i}>
-                  <span>{i + 1}</span>
-                  {s}
-                </li>
-              ))}
-            </ol>
-            <Button secondary onClick={() => setDevice('')}>
+            <Button onClick={() => setDevice('')}>
               <ArrowLeft size={16} /> Choose a different device
             </Button>
           </>

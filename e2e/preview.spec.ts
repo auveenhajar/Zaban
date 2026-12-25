@@ -3,7 +3,7 @@ test('install walkthrough, lesson, persisted progress and account isolation', as
   await page.goto('/');
   await page.getByRole('button', { name: 'iPhone' }).click();
   await expect(page.getByText('Add Zaban to your Home Screen')).toBeVisible();
-  await expect(page.getByText(/Open this page in Safari/)).toBeVisible();
+  await expect(page.getByText('Tap Share.')).toBeVisible();
   // The walkthrough is remembered, so a reload goes straight to sign-in.
   await page.reload();
   await page.getByRole('button', { name: /Auveen Owner preview/ }).click();

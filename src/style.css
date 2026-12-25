@@ -1223,10 +1223,25 @@ select {
 }
 /* Keep content out from under the iOS status bar (fixes the blurred top strip). */
 main {
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(16px + env(safe-area-inset-top));
 }
 .setup {
-  padding-top: calc(30px + env(safe-area-inset-top));
+  padding-top: calc(46px + env(safe-area-inset-top));
+}
+.runner {
+  padding-top: calc(24px + env(safe-area-inset-top));
+}
+/* Solid strip over the iOS status-bar area so scrolling content can't blur behind it. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: #f7f6f1;
+  z-index: 50;
+  pointer-events: none;
 }
 .steps {
   display: grid;
