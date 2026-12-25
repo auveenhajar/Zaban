@@ -43,7 +43,7 @@ export function mutateSession(s:State,c:SessionCommand,now=new Date()):State{
  }
  case 'word':{if(typeof c.fa!=='string'||typeof c.en!=='string'||!c.fa.trim()||!c.en.trim()||c.fa.length>200||c.en.length>300)throw new SessionError('Invalid vocabulary');return s.words.some(w=>w.fa===c.fa.trim())?s:{...s,words:[...s.words,{fa:c.fa.trim(),en:c.en.trim()}]}}
  case 'goal':{if(!Number.isInteger(c.minutes)||c.minutes<5||c.minutes>60)throw new SessionError('Choose a goal between 5 and 60 minutes.');return {...s,prefs:{...s.prefs,goal:c.minutes}}}
- case 'flag':{if(!lessons.some(l=>l.exercises.some(e=>e.id===c.exercise_id)))throw new SessionError('Unknown exercise');return s.flags.includes(c.exercise_id)?s:{...s,flags:[...s.flags,c.exercise_id]}}
+ case 'flag':{if(!lessons.some(l=>l.exercises.some(e=>e.id===c.exercise_id))&&!(s.generated??[]).some(e=>e.id===c.exercise_id))throw new SessionError('Unknown exercise');return s.flags.includes(c.exercise_id)?s:{...s,flags:[...s.flags,c.exercise_id]}}
  case 'freeze':{if(s.freezes>=3||s.gems<25)throw new SessionError('Not enough gems or already at the limit');return {...s,freezes:s.freezes+1,gems:s.gems-25}}
  default:throw new SessionError('Unsupported action');
  }

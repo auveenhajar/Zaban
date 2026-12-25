@@ -5,7 +5,7 @@ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY||import.meta.env.VITE_SU
 export const cloudEnabled=import.meta.env.VITE_ZABAN_MODE==='cloud';
 export const supabase=cloudEnabled&&url&&key?createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
 export type CloudProfile={id:string;name:string;role:'learner'|'admin';status:'active'|'suspended';monthly_limit_cents:number};
-export type CloudState={profile:CloudProfile;state:State;revision:number};
+export type CloudState={profile:CloudProfile;state:State;revision:number;ai?:{configured:boolean;budget_cents:number}};
 export async function cloudCall<T>(body:Record<string,unknown>):Promise<T>{
  if(!supabase)throw new Error('Cloud configuration is incomplete');
  const {data,error}=await supabase.functions.invoke('zaban-api',{body});

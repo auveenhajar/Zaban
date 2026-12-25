@@ -1,8 +1,10 @@
-// Authenticated beta server. No paid AI routes are enabled.
+// Authenticated beta server. AI content generation is implemented but disabled until
+// OPENAI_API_KEY + ZABAN_TEXT_MODEL secrets are set and a budget is reserved; it fails closed.
 // Deploy only after validation of hosted Auth and redirect settings.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
-import {fresh,type State} from '../_shared/engine.ts';
+import {fresh,reviewKey,type State} from '../_shared/engine.ts';
 import {mutateSession,SessionError,type SessionCommand} from '../_shared/session.ts';
+import {buildPrompt,estimateCents,generationRequest,mergeGenerated,parseGenerated,type GenerationSpec} from '../_shared/generate.ts';
 const url=Deno.env.get('SUPABASE_URL')!;
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const origin=Deno.env.get('ZABAN_APP_ORIGIN')||'https://auveenhajar.github.io';
@@ -10,6 +12,22 @@ const redirect=Deno.env.get('ZABAN_INVITE_REDIRECT')||origin+'/Zaban/';
 const admin=createClient(url,service,{auth:{persistSession:false}});
 const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type, apikey, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers});
+// AI content generation is opt-in and fail-closed: it only runs when both a key and a
+// model are configured as Edge secrets AND the user's budget reservation succeeds.
+const aiConfigured=!!(Deno.env.get('OPENAI_API_KEY')&&Deno.env.get('ZABAN_TEXT_MODEL'));
+const aiInfo=(profile:{monthly_limit_cents:number})=>({configured:aiConfigured,budget_cents:profile.monthly_limit_cents});
+async function callOpenAi(key:string,model:string,spec:GenerationSpec){
+ const {system,user,schema}=buildPrompt(spec);
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
+ try{
+  const res=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:user}],response_format:{type:'json_schema',json_schema:{name:'zaban_exercises',strict:true,schema}},temperature:0.7})});
+  if(!res.ok)throw new Error('provider status '+res.status);
+  const data=await res.json();
+  const content=data?.choices?.[0]?.message?.content;
+  if(typeof content!=='string')throw new Error('empty completion');
+  return JSON.parse(content);
+ }finally{clearTimeout(timer)}
+}
 Deno.serve(async(req)=>{
  if(req.method==='OPTIONS')return new Response(null,{headers});
  if(req.method!=='POST')return json({error:'Method not allowed'},405);
@@ -37,13 +55,38 @@ Deno.serve(async(req)=>{
     const {error:createError}=await admin.from('learner_state').upsert({user_id:user.id,state:initial},{onConflict:'user_id',ignoreDuplicates:true});if(createError)return json({error:'Progress initialization failed'},503);
     const r=await admin.from('learner_state').select('state,revision').eq('user_id',user.id).single();if(r.error||!r.data)return json({error:'Progress unavailable'},503);row=r.data;
    }
-   if(action==='me')return json({profile,state:row.state,revision:row.revision});
+   if(action==='me')return json({profile,ai:aiInfo(profile),state:row.state,revision:row.revision});
    const state=row.state as State;let next:State;
    try{next=mutateSession(state,body as SessionCommand,new Date())}catch(e){if(e instanceof SessionError)return json({error:e.message},409);throw e}
-   if(next===state)return json({profile,state,revision:row.revision});
+   if(next===state)return json({profile,ai:aiInfo(profile),state,revision:row.revision});
    const {data:saved,error:writeError}=await admin.from('learner_state').update({state:next,revision:row.revision+1,updated_at:new Date().toISOString()}).eq('user_id',user.id).eq('revision',row.revision).select('state,revision').maybeSingle();
    if(writeError)return json({error:'Could not save progress'},503);if(!saved)return json({error:'Progress changed on another device. Refresh and resume.'},409);
-   return json({profile,state:saved.state,revision:saved.revision});
+   return json({profile,ai:aiInfo(profile),state:saved.state,revision:saved.revision});
+  }
+  if(action==='generate'){
+   if(!aiConfigured)return json({error:'AI integration not configured'},503);
+   let {data:row,error}=await admin.from('learner_state').select('state,revision').eq('user_id',user.id).maybeSingle();
+   if(error||!row)return json({error:'Progress unavailable'},503);
+   const state=row.state as State;
+   const spec=generationRequest(state);
+   const estimate=estimateCents(spec);
+   // Reserve budget atomically before any provider call; the reservation counts against
+   // the cap even if reconciliation is deferred, so we never under-count.
+   const {data:reservation,error:reserveError}=await admin.rpc('reserve_ai',{p_user:user.id,p_cents:estimate});
+   if(reserveError||!reservation)return json({error:'AI budget unavailable'},503);
+   try{
+    const raw=await callOpenAi(Deno.env.get('OPENAI_API_KEY')!,Deno.env.get('ZABAN_TEXT_MODEL')!,spec);
+    const existing=[...Object.values(state.reviews).map(r=>r.skill+':'+r.concept),...(state.generated??[]).map(reviewKey)];
+    const exercises=parseGenerated(spec,raw,existing);
+    const next=mergeGenerated(state,exercises);
+    if(next===state)return json({profile,ai:aiInfo(profile),state,revision:row.revision,generated:0});
+    const {data:saved,error:writeError}=await admin.from('learner_state').update({state:next,revision:row.revision+1,updated_at:new Date().toISOString()}).eq('user_id',user.id).eq('revision',row.revision).select('state,revision').maybeSingle();
+    if(writeError||!saved)return json({error:'Could not save generated content'},409);
+    return json({profile,ai:aiInfo(profile),state:saved.state,revision:saved.revision,generated:exercises.length});
+   }catch{
+    await admin.from('ai_usage').delete().eq('id',reservation);
+    return json({error:'Content generation failed'},503);
+   }
   }
   if(action==='accounts'){
    if(profile.role!=='admin')return json({error:'Administrator required'},403);
@@ -77,7 +120,7 @@ Deno.serve(async(req)=>{
    return json(result);
   }
   // Fail closed; no paid calls or untrusted grading until model/rate configuration and live verification.
-  if(['grade','generate','tutor','audio','transcribe'].includes(action))return json({error:'AI integration not enabled in this milestone'},503);
+  if(['grade','tutor','audio','transcribe'].includes(action))return json({error:'AI integration not enabled in this milestone'},503);
   return json({error:'Unsupported action'},400);
  }catch{return json({error:'Invalid or failed request'},400)}
 });

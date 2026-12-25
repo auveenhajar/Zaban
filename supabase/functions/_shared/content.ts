@@ -1,5 +1,5 @@
 export type Modality='script'|'reading'|'spelling'|'writing'|'listening'|'speaking'|'vocabulary'|'register';
-export type Exercise={id:string;kind:'choice'|'type'|'audio'|'speak'|'reveal'|'assemble';skill:Modality;concept:string;prompt:string;persian?:string;choices?:string[];answers:string[];explanation:string;audio?:string;register?:'standard'|'colloquial'|'either'};
+export type Exercise={id:string;kind:'choice'|'type'|'audio'|'speak'|'reveal'|'assemble';skill:Modality;concept:string;prompt:string;persian?:string;choices?:string[];answers:string[];explanation:string;audio?:string;register?:'standard'|'colloquial'|'either';level?:number};
 export type Lesson={id:string;level:number;title:string;subtitle:string;skill:Modality;exercises:Exercise[]};
 const lessons:Lesson[]=[];
 function make(title:string,subtitle:string,level:number,skill:Modality, rows:Omit<Exercise,'id'|'skill'>[]){const id='L'+String(lessons.length+1).padStart(2,'0');lessons.push({id,level,title,subtitle,skill,exercises:rows.map((x,i)=>({...x,skill:skill==='reading'&&x.kind==='type'?'spelling':skill,id:id+'-'+i}))})}

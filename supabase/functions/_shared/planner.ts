@@ -4,8 +4,9 @@ export type Result={skill:Modality;correct:boolean;assessed?:boolean;selfRated?:
 export type PlannedPractice={id:string;title:string;exercises:Exercise[];assessment?:boolean;adaptive?:boolean;sessionId?:string;cursor?:number;results?:Result[];elapsedMs?:number;createdDay?:string;generationNeeded?:boolean;reasons?:Record<string,'placement'|'due'|'saved'|'weak'|'new'|'maintenance'>};
 const all=()=>lessons.flatMap(l=>l.exercises);
 const info=new Map(lessons.flatMap(l=>l.exercises.map(e=>[e.id,{level:l.level,lesson:l.id}] as const)));
-const rank=(e:Exercise)=>info.get(e.id)?.level??1;
-const oral=(e:Exercise)=>e.skill==='speaking'||e.skill==='listening';
+const rank=(e:Exercise)=>e.level??info.get(e.id)?.level??1;
+const oralSkill=(skill:Modality)=>skill==='speaking'||skill==='listening';
+const oral=(e:Exercise)=>oralSkill(e.skill);
 const byId=(id:string)=>all().find(e=>e.id===id);
 export function savedWordExercise(w:{fa:string;en:string}):Exercise{return {id:'saved:'+w.fa,kind:'type',skill:'vocabulary',concept:w.fa,prompt:'Recall this word in Persian: '+w.en,answers:[w.fa],explanation:w.fa+' — '+w.en}}
 export function placementPlan():PlannedPractice{
@@ -27,12 +28,20 @@ export function skillEstimate(s:State,skill:Modality):number{
  const baseline=s.placement[skill]??s.selfReported?.[skill]??40;
  return a.length?Math.round((baseline*3+100*a.filter(x=>x.correct).length)/(3+a.length)):baseline;
 }
+export function preferredLevelForSkill(s:State,skill:Modality):number{
+ const v=skillEstimate(s,skill);const literacyReady=skillEstimate(s,'script')>=65||skillEstimate(s,'reading')>=75;
+ if(oralSkill(skill))return v>=75?7:v>=45?4:1;
+ if(skill==='script')return 1;
+ if(skill==='reading'||skill==='spelling')return literacyReady?(v>=80?5:v>=50?3:2):2;
+ if(skill==='writing'||skill==='register')return literacyReady?(v>=80?4:3):2;
+ return v>=65?7:2;
+}
 function recentByKey(s:State){const map=new Map<string,{attempt:State['attempts'][number];index:number}>();s.attempts.forEach((attempt,index)=>map.set(attempt.skill+':'+attempt.concept,{attempt,index}));return map;}
 function recallFor(pool:Exercise[],skill:Modality,concept:string,id:string){return pool.find(e=>e.skill===skill&&e.concept===concept&&e.kind!=='choice'&&!e.choices?.length)||pool.find(e=>e.id===id)||pool.find(e=>e.skill===skill&&e.concept===concept)}
 export function planDaily(s:State,now=new Date()):PlannedPractice{
  if(s.pendingSession?.exercises.length)return s.pendingSession;
  if(!s.onboarded)return placementPlan();
- const pool=[...all(),...s.words.map(savedWordExercise)];
+ const pool=[...all(),...s.words.map(savedWordExercise),...(s.generated??[])];
  const today=dateKey(now,s.prefs.timezone),remain=Math.max(5,s.prefs.goal-(s.activity[today]||0));
  // Sessions are useful chunks, not a false promise of a precise duration.
  const limit=Math.max(6,Math.min(18,Math.ceil(remain*0.95)));
@@ -48,15 +57,7 @@ export function planDaily(s:State,now=new Date()):PlannedPractice{
  for(const w of s.words){if(taken.length>=Math.ceil(limit*.70))break;const e=savedWordExercise(w);if(!recent.has(reviewKey(e)))add(e,'saved')}
  // Each track has its own estimate; never force a heritage speaker to repeat beginner oral lessons.
  const eligible=pool.filter(e=>!seenIds.has(e.id)&&!e.id.startsWith('saved:'));
- const literacyReady=skillEstimate(s,'script')>=65||skillEstimate(s,'reading')>=75;
- const preferredLevel=(e:Exercise)=>{
- const v=skillEstimate(s,e.skill);
- if(oral(e))return v>=75?7:v>=45?4:1;
- if(e.skill==='script')return 1;
- if(e.skill==='reading'||e.skill==='spelling')return literacyReady?(v>=80?5:v>=50?3:2):2;
- if(e.skill==='writing'||e.skill==='register')return literacyReady?(v>=80?4:3):2;
- return v>=65?7:2;
- };
+ const preferredLevel=(e:Exercise)=>preferredLevelForSkill(s,e.skill);
  const freshSorted=eligible.sort((a,b)=>{
  const score=(e:Exercise)=>Math.abs(rank(e)-preferredLevel(e))*25+skillEstimate(s,e.skill)+(recent.has(reviewKey(e))?18:0);
  return score(a)-score(b)||a.id.localeCompare(b.id)

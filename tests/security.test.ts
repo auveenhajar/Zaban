@@ -8,8 +8,8 @@ beforeAll(async()=>{
  db=new PGlite();await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema auth to authenticated,anon,service_role;grant execute on function auth.uid() to authenticated,anon,service_role;`);
- await db.exec(readFileSync(new URL('../supabase/migrations/20261225_001_foundation.sql',import.meta.url),'utf8'));
- await db.exec(readFileSync(new URL('../supabase/migrations/20261225_002_learner_sessions.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261225190510_foundation.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261225193341_learner_sessions.sql',import.meta.url),'utf8'));
  await db.exec(`insert into auth.users values ('${u1}'),('${u2}');insert into public.profiles(id,name) values ('${u1}','One'),('${u2}','Two');
  insert into public.saved_vocabulary values ('${u1}','کتاب','book'),('${u2}','خانه','house');`);
 },20000);
