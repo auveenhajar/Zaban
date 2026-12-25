@@ -1,0 +1,786 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Brain,
+  Mic,
+  Headphones,
+  Home,
+  Route,
+  User,
+  Settings,
+  Flame,
+  Snowflake,
+  Gem,
+  ArrowRight,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Plus,
+  Volume2,
+  Menu,
+  Smartphone,
+  Monitor,
+  Share,
+  Download,
+  Bell,
+  Flag,
+  LogOut,
+  Newspaper,
+  Lock,
+  Search,
+  CheckCircle2,
+  Sparkles,
+  Target,
+  BookMarked,
+  BarChart3,
+  Users,
+  X,
+  Play,
+} from 'lucide-react';
+import { lessons, levels, vocab, readings, type Exercise, type Lesson, type Modality } from './content';
+import {
+  fresh,
+  record,
+  complete,
+  streak,
+  due,
+  mastery,
+  nextLesson,
+  reviewExercises,
+  matches,
+  modalities,
+  dateKey,
+  shiftDay,
+  type State,
+  type Prefs,
+} from './engine';
+import { accounts, active, loadState, saveState, saveAccounts, redeem, invite, type Account } from './local';
+import {
+  planDaily,
+  placementPlan,
+  placementScores,
+  beginPlan,
+  advancePlan,
+  type PlannedPractice,
+  type Result,
+} from './planner';
+import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
+import type { Session } from '@supabase/supabase-js';
+import { Setup, Login } from './Onboarding';
+import { Runner } from './Runner';
+import { label, nav, id, fa, say, Button } from './ui';
+export function CloudApp() {
+  const [auth, setAuth] = useState<Session | null>(null),
+    [ready, setReady] = useState(false),
+    [cloud, setCloud] = useState<CloudState | null>(null),
+    [error, setError] = useState(''),
+    [email, setEmail] = useState(''),
+    [password, setPassword] = useState(''),
+    [newPassword, setNewPassword] = useState(''),
+    [setup, setSetup] = useState(!!localStorage.getItem('zaban-cloud-install-v1')),
+    [busy, setBusy] = useState(false),
+    [runner, setRunner] = useState<PlannedPractice | null>(null),
+    [tab, setTab] = useState('Home'),
+    [word, setWord] = useState(''),
+    [meaning, setMeaning] = useState(''),
+    [inviteName, setInviteName] = useState(''),
+    [inviteEmail, setInviteEmail] = useState(''),
+    [inviteLink, setInviteLink] = useState(''),
+    [people, setPeople] = useState<CloudProfile[]>([]);
+  const userId = useRef<string | null>(null);
+  const [passwordSetup, setPasswordSetup] = useState(
+    () =>
+      /type=(invite|recovery)(&|$)/.test(location.hash) ||
+      /type=(invite|recovery)(&|$)/.test(location.search),
+  );
+  useEffect(() => {
+    if ('serviceWorker' in navigator && import.meta.env.PROD)
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!supabase) {
+      setReady(true);
+      return;
+    }
+    let cancelled = false;
+    const sub = supabase.auth.onAuthStateChange((event, session) => {
+      if (!cancelled) {
+        if (event === 'PASSWORD_RECOVERY') setPasswordSetup(true);
+        setAuth(session);
+        setReady(true);
+      }
+    });
+    supabase.auth.getSession().then(({ data }) => {
+      if (!cancelled) {
+        setAuth(data.session);
+        setReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+      sub.data.subscription.unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (!auth) {
+      userId.current = null;
+      setCloud(null);
+      setRunner(null);
+      return;
+    }
+    if (userId.current === auth.user.id) return;
+    userId.current = auth.user.id;
+    setCloud(null);
+    setRunner(null);
+    setTab('Home');
+    let cancelled = false;
+    cloudCall<CloudState>({ action: 'me', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      .then((v) => {
+        if (!cancelled) setCloud(v);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth?.user.id]);
+  async function command(body: Record<string, unknown>) {
+    const next = await cloudCall<CloudState>(body);
+    if (next.profile.id !== userId.current) throw new Error('Session changed. Sign in again.');
+    setCloud(next);
+    return next;
+  }
+  async function refresh() {
+    setBusy(true);
+    setError('');
+    try {
+      await command({ action: 'me', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function startPractice() {
+    setBusy(true);
+    setError('');
+    try {
+      let next = await command({ action: 'start', session_id: id() });
+      if (
+        next.state.pendingSession?.generationNeeded &&
+        next.ai?.configured &&
+        (next.ai.budget_cents ?? 0) > 0
+      ) {
+        try {
+          next = await command({ action: 'generate' });
+        } catch {
+          /* generation is optional and must never block practice */
+        }
+      }
+      if (!next.state.pendingSession) throw new Error('No practice available');
+      setRunner(next.state.pendingSession);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function finishPractice(sessionId: string, keep: boolean) {
+    setError('');
+    setBusy(true);
+    try {
+      await command({ action: 'finish', session_id: sessionId });
+      setRunner(null);
+      if (keep) {
+        const n = await command({ action: 'start', session_id: id() });
+        if (n.state.pendingSession) setRunner(n.state.pendingSession);
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function signOut() {
+    if (supabase) await supabase.auth.signOut();
+    setCloud(null);
+    setRunner(null);
+    setError('');
+    setPassword('');
+    setPasswordSetup(false);
+  }
+  async function signIn() {
+    if (!supabase) return;
+    setError('');
+    setBusy(true);
+    try {
+      const { error: e } = await supabase.auth.signInWithPassword({ email, password });
+      if (e) throw e;
+      setPassword('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not sign in');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadPeople() {
+    try {
+      const r = await cloudCall<{ accounts: CloudProfile[] }>({ action: 'accounts' });
+      setPeople(r.accounts);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  useEffect(() => {
+    if (tab === 'Admin' && cloud?.profile.role === 'admin') void loadPeople();
+  }, [tab, cloud?.profile.id]);
+  if (!supabase)
+    return (
+      <div className="setup">
+        <h1>Zaban</h1>
+        <p>Cloud configuration missing. No local account fallback is permitted.</p>
+      </div>
+    );
+  if (!ready)
+    return (
+      <div className="setup">
+        <h1>Opening Zaban…</h1>
+      </div>
+    );
+  if (auth && passwordSetup)
+    return (
+      <div className="setup">
+        <div className="brand">
+          <div className="logo">Z</div>
+          <div>
+            Zaban <small lang="fa">زبان</small>
+          </div>
+        </div>
+        <div className="setup-main">
+          <h1>Choose your password.</h1>
+          <p>Set a password before installing Zaban or signing in on another device.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError('');
+              void supabase!.auth
+                .updateUser({ password: newPassword })
+                .then(({ error: e }) => {
+                  if (e) setError(e.message);
+                  else {
+                    setNewPassword('');
+                    setPasswordSetup(false);
+                  }
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            <label>
+              New password
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </label>
+            <button className="primary" disabled={busy}>
+              Save password and continue
+            </button>
+          </form>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <Button secondary onClick={signOut}>
+            Sign out
+          </Button>
+        </div>
+      </div>
+    );
+  if (!setup)
+    return (
+      <Setup
+        onDone={() => {
+          localStorage.setItem('zaban-cloud-install-v1', '1');
+          setSetup(true);
+        }}
+      />
+    );
+  if (!auth)
+    return (
+      <div className="setup">
+        <div className="brand">
+          <div className="logo">Z</div>
+          <div>
+            Zaban <small lang="fa">زبان</small>
+          </div>
+        </div>
+        <div className="setup-main">
+          <h1>Welcome to Zaban.</h1>
+          <p>Sign in with your invited account.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void signIn();
+            }}
+          >
+            <label>
+              Email
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </label>
+            <button className="primary" disabled={busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+          {error && <p className="error">{error}</p>}
+        </div>
+      </div>
+    );
+  if (!cloud)
+    return (
+      <div className="setup">
+        <h1>{error ? 'Account access' : 'Loading your progress…'}</h1>
+        {error && (
+          <>
+            <p className="error">{error}</p>
+            <Button disabled={busy} onClick={refresh}>
+              Retry
+            </Button>
+            <Button secondary onClick={signOut}>
+              Sign out
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  const s = cloud.state,
+    profile = cloud.profile,
+    today = dateKey(new Date(), s.prefs.timezone),
+    minutes = s.activity[today] || 0;
+  if (runner)
+    return (
+      <>
+        <Runner
+          key={runner.sessionId}
+          data={runner}
+          onClose={() => {
+            setRunner(null);
+            void refresh();
+          }}
+          onAttempt={async (e, a, c, h, attemptId, result, elapsed, meta) => {
+            await command({
+              action: 'answer',
+              session_id: runner.sessionId,
+              exercise_id: e.id,
+              attempt_id: attemptId,
+              response: a,
+              skip: meta.skip,
+              revealed: meta.revealed,
+              played: meta.played,
+              self_correct: meta.self,
+              elapsed_ms: elapsed,
+            });
+          }}
+          onFlag={(e) => {
+            void command({ action: 'flag', exercise_id: e.id }).catch((err) => setError(String(err)));
+          }}
+          onFinish={(sid, _m, _r, k) => {
+            if (!busy) void finishPractice(sid, k);
+          }}
+        />
+        {error && (
+          <div className="toast" role="alert">
+            {error}
+          </div>
+        )}
+      </>
+    );
+  return (
+    <div className="app">
+      <aside>
+        <div className="brand">
+          <div className="logo">Z</div>
+          <div>
+            Zaban <small lang="fa">زبان</small>
+          </div>
+        </div>
+        <nav>
+          {nav
+            .filter(([n]) => n !== 'Learn')
+            .map(([n, I]) => (
+              <button key={n} className={tab === n ? 'active' : ''} onClick={() => setTab(n)}>
+                <I />
+                {n}
+              </button>
+            ))}
+        </nav>
+        {profile.role === 'admin' && (
+          <button className="admin-nav" onClick={() => setTab('Admin')}>
+            <Settings />
+            Admin
+          </button>
+        )}
+        <div className="sidebar-bottom">
+          <strong>{profile.name}</strong>
+          <button onClick={signOut}>Sign out</button>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div className="mobile-brand">
+            <div className="logo">Z</div>Zaban
+          </div>
+          <div className="header-title">{tab}</div>
+          <div className="stats">
+            <span>
+              <Flame color="#c87132" />
+              {streak(s)}
+            </span>
+            <span>
+              <Snowflake color="#4997b9" />
+              {s.freezes}
+            </span>
+            <span>
+              <Gem color="#8873b9" />
+              {s.gems}
+            </span>
+          </div>
+        </header>
+        {error && (
+          <div className="notice" role="alert">
+            {error} <button onClick={refresh}>Refresh</button>
+          </div>
+        )}
+        {tab === 'Home' && (
+          <>
+            <div className="greeting">
+              <div>
+                <h1>سلام، {s.prefs.faName || profile.name}!</h1>
+                <p>Your personalized Persian</p>
+              </div>
+            </div>
+            <section className="daily">
+              <div>
+                <p className="eyebrow">DAILY GOAL</p>
+                <h2>
+                  {minutes} / {s.prefs.goal} min
+                </h2>
+                <div className="bar">
+                  <i style={{ width: Math.min(100, (minutes / s.prefs.goal) * 100) + '%' }} />
+                </div>
+              </div>
+              <div>{due(s).length} recall items due. Reviews appear automatically.</div>
+            </section>
+            <div className="hero">
+              <div className="hero-content">
+                <p className="eyebrow">{s.onboarded ? 'DAILY PLAN' : 'PLACEMENT CHECK'}</p>
+                <h2>{s.onboarded ? "Today's Persian" : 'Find your starting point'}</h2>
+                <p>One session, selected from your own skills, memory and history.</p>
+                <Button disabled={busy} onClick={startPractice}>
+                  {s.pendingSession
+                    ? 'Resume practice'
+                    : !s.onboarded
+                      ? 'Start placement'
+                      : "Start today's practice"}{' '}
+                  <ArrowRight />
+                </Button>
+              </div>
+              <div className="hero-art" lang="fa" dir="rtl">
+                <span>زبان</span>
+                <i>ب</i>
+                <b>آ</b>
+                <em>ی</em>
+              </div>
+            </div>
+          </>
+        )}
+        {tab === 'Review' && (
+          <>
+            <h1>Your words</h1>
+            <p>Due and forgotten words automatically appear in daily practice.</p>
+            <form
+              className="inline-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void command({ action: 'word', fa: word, en: meaning })
+                  .then(() => {
+                    setWord('');
+                    setMeaning('');
+                  })
+                  .catch((x) => setError(String(x)));
+              }}
+            >
+              <input
+                dir="rtl"
+                placeholder="Persian word"
+                value={word}
+                onChange={(e) => setWord(e.target.value)}
+              />
+              <input placeholder="Meaning" value={meaning} onChange={(e) => setMeaning(e.target.value)} />
+              <button className="primary">Add</button>
+            </form>
+            {s.words.map((w) => (
+              <div className="word-row" key={w.fa}>
+                <span>{fa(w.fa)}</span>
+                <span>{w.en}</span>
+              </div>
+            ))}
+            <Button onClick={startPractice}>Start daily practice</Button>
+          </>
+        )}
+        {tab === 'Explore' && (
+          <>
+            <h1>Read Persian</h1>
+            {readings.map((r) => (
+              <details className="panel" key={r.id}>
+                <summary>
+                  {r.en} · {r.level}
+                </summary>
+                <p className="reading-text" dir="rtl" lang="fa">
+                  {r.text}
+                </p>
+                <p>{r.translation}</p>
+              </details>
+            ))}
+            <p className="muted">Full interactive reader and AI lookup are pending cloud integration.</p>
+          </>
+        )}
+        {tab === 'Profile' && (
+          <>
+            <h1>Your profile</h1>
+            <div className="panel">
+              <p>
+                {profile.name} · {s.xp} XP
+              </p>
+              <p>Learning progress is stored under your own account.</p>
+            </div>
+            <div className="panel">
+              {modalities.map((k) => (
+                <div key={k} className="skill">
+                  <div>
+                    {label[k]}
+                    <span>
+                      {mastery(s, k) === null
+                        ? s.selfReported?.[k] !== undefined
+                          ? 'Self-rated ' + s.selfReported[k] + '%'
+                          : 'Not assessed'
+                        : mastery(s, k) + '%'}
+                    </span>
+                  </div>
+                  <div className="bar">
+                    <i style={{ width: (mastery(s, k) || 0) + '%' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <label>
+              Daily goal
+              <select
+                value={s.prefs.goal}
+                onChange={(e) =>
+                  void command({ action: 'goal', minutes: Number(e.target.value) }).catch((x) =>
+                    setError(String(x)),
+                  )
+                }
+              >
+                {Array.from({ length: 12 }, (_, i) => (i + 1) * 5).map((v) => (
+                  <option key={v} value={v}>
+                    {v} minutes
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Persian name
+              <input
+                dir="rtl"
+                defaultValue={s.prefs.faName || ''}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== (s.prefs.faName || ''))
+                    void command({ action: 'name', faName: v }).catch((x) => setError(String(x)));
+                }}
+                placeholder="آوین"
+              />
+            </label>
+            <form
+              className="panel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void supabase!.auth.updateUser({ password: newPassword }).then(({ error: e }) => {
+                  if (e) setError(e.message);
+                  else {
+                    setNewPassword('');
+                    setError('Password updated.');
+                  }
+                });
+              }}
+            >
+              <label>
+                Set or change password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={10}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </label>
+              <button className="secondary">Save password</button>
+            </form>
+            <Button secondary onClick={signOut}>
+              Sign out
+            </Button>
+          </>
+        )}
+        {tab === 'Admin' && profile.role === 'admin' && (
+          <>
+            <h1>Manage learners</h1>
+            <div className="panel">
+              <h2>Content generation</h2>
+              <p className="muted">
+                Generate a batch of AI exercises for your weakest skill. Uses AI budget; items are marked
+                unreviewed and appear in your next session.
+              </p>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  setError('');
+                  void command({ action: 'generate' })
+                    .then((r) => {
+                      const g = (r as CloudState & { generated?: number }).generated ?? 0;
+                      setError(
+                        g
+                          ? 'Generated ' + g + ' new exercises. They will appear in your next session.'
+                          : 'No new exercises were generated.',
+                      );
+                    })
+                    .catch((e) => setError(String(e)))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Generate sample content
+              </Button>
+            </div>
+            <form
+              className="panel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBusy(true);
+                setError('');
+                void cloudCall<{ invite_url: string }>({
+                  action: 'invite',
+                  email: inviteEmail,
+                  name: inviteName,
+                  budget_cents: 0,
+                })
+                  .then((r) => {
+                    setInviteLink(r.invite_url);
+                    setInviteEmail('');
+                    setInviteName('');
+                    void loadPeople();
+                  })
+                  .catch((x) => setError(String(x)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              <label>
+                Name
+                <input value={inviteName} onChange={(e) => setInviteName(e.target.value)} required />
+              </label>
+              <label>
+                Invitation email
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                />
+              </label>
+              <button className="primary" disabled={busy}>
+                Create invitation
+              </button>
+            </form>
+            {inviteLink && (
+              <div className="panel">
+                <p>Private single-use invitation link. Share only with the intended learner.</p>
+                <Button secondary onClick={() => void navigator.clipboard.writeText(inviteLink)}>
+                  Copy invitation link
+                </Button>
+              </div>
+            )}
+            {people.map((p) => (
+              <div className="word-row" key={p.id}>
+                <div>
+                  <strong>{p.name}</strong>
+                  <small>
+                    {p.role} · {p.status}
+                  </small>
+                </div>
+                {p.role !== 'admin' && (
+                  <Button
+                    secondary
+                    onClick={() =>
+                      void cloudCall({
+                        action: 'account_status',
+                        user_id: p.id,
+                        status: p.status === 'active' ? 'suspended' : 'active',
+                      })
+                        .then(loadPeople)
+                        .catch((x) => setError(String(x)))
+                    }
+                  >
+                    {p.status === 'active' ? 'Suspend' : 'Reactivate'}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+        <footer>
+          <span>Zaban · زبان</span>
+        </footer>
+      </main>
+      <div className="bottom-nav">
+        {nav
+          .filter(([n]) => n !== 'Learn')
+          .map(([n, I]) => (
+            <button key={n} className={tab === n ? 'active' : ''} onClick={() => setTab(n)}>
+              <I size={22} />
+              {n}
+            </button>
+          ))}
+        {profile.role === 'admin' && (
+          <button onClick={() => setTab('Admin')}>
+            <Settings size={22} />
+            Admin
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

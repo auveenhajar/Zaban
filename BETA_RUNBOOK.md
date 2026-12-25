@@ -1,5 +1,7 @@
 # Zaban invitation-only beta deployment
+
 This runbook applies only to the dedicated Zaban project; never use a service-role or OpenAI secret in frontend or GitHub.
+
 1. In the Supabase Auth Sign In / Providers configuration, disable public signup and anonymous sign-in, retain email/password and confirmed emails. Under URL Configuration set Site URL and allowed redirect to `https://auveenhajar.github.io/Zaban/` exactly. No wildcard redirects.
 2. The zaban-api Edge Function is deployed with the shared domain modules and JWT verification. It starts disabled if the ZABAN_SERVER_ENABLED secret is absent. Once signup restrictions are verified, set that server-only secret to true; the function's default CORS and invitation redirect match the intended GitHub Pages host. If a failure occurs, set it to false immediately. Do not enable paid AI routes.
 3. In GitHub repo Settings > Pages choose GitHub Actions as source. Run 'Deploy Zaban private beta' on main. This builds cloud mode only using the public URL and publishable key. Confirm the deployment URL and unauthenticated app shows setup/sign-in, never synthetic preview users.

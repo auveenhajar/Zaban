@@ -1,4 +1,5 @@
 # Curriculum map
+
 Level 1 Alphabet (8 units / 40 objectives): sound/shape, dot families, joining/non-joining letters, positional forms, vowels, homophones, numerals, mixed review.
 Level 2 Words (10/50): familiar household/family/food/travel words, affixes, ezafe, plurals, omitted vowels, word boundaries, increasingly unfamiliar vocabulary.
 Level 3 Sentences (12/60): verb stems, tense, negation, pronouns, object marker, question, agreement, word order, dictation, texting, paragraph, review.

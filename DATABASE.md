@@ -1,2 +1,3 @@
 # Database design
+
 Shared: levels, units, lessons, skills, prerequisites, exercises, accepted_answers, vocabulary, audio_assets, reading_materials. Private: profiles, preferences, attempts, skill_mastery, vocabulary_mastery, review_cards, review_history, lesson_progress, assessments, daily_activity, streak ledger/freezes, XP ledger, achievements, vocabulary saves, push_subscriptions, notification_preferences. Restricted: invitations, generation_jobs, content_flags, API budget/usage, audit, notification jobs/history. The first migration starts with normalized account and curriculum tables plus versioned learning state; move authoritative calculations to transaction/RPC before live launch. Never trust a client-written state blob as authoritative in production.

@@ -1,4 +1,5 @@
 # Phases and acceptance
+
 1. Product docs, runnable local PWA, accessible original UI, curriculum seeds and exercise engine; clean build and local tests.
 2. Auth/invitations and database integration: two accounts tested, cross-user access denied, single-use invite, suspend server-side, cross-device data, no public signup.
 3. Placement, FSRS, transactional progression, assessments, analytics and review: verify modality independence and reload.

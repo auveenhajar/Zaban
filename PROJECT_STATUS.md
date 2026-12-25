@@ -5,28 +5,39 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Recent changes (2026-12-25)
+
+- **UI restructure:** the monolithic `src/main.tsx` was split into `App.tsx` (preview), `CloudApp.tsx`
+  (cloud), `Runner.tsx`, `Onboarding.tsx`, and shared `ui.tsx`; `main.tsx` is now just the entry point.
+  The whole repo is formatted with **Prettier** (`npm run format`); no more minified one-line files.
+- **UI fixes:** the Farsi brand mark (`زبان`) now renders like the preview everywhere; the greeting is
+  fully Farsi via a new per-learner "Persian name" preference (`prefs.faName`, greeting falls back to the
+  account name); beta/cloud/pilot wording removed from the UI.
+- **New session command:** `name` (sets `prefs.faName`) added to `session.ts` and the `zaban-api` action list.
+- **Docs:** `README.md` rewritten to be professional and inviting; this file and `AGENTS.md` updated.
+
 ---
 
 ## 1. Verification performed this session
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Unit + SQL security tests | `npm test` | **36 passed** (engine 8, planner 8, session 5, generate 8, PGlite security 7) **[verified]** |
-| Deno function typecheck | `deno check supabase/functions/zaban-api/index.ts` | **passes** **[verified]** |
-| Production build (preview) | `npm run build` (`tsc -b && vite build`) | **passes** **[verified]** |
-| Production build (cloud) | `VITE_ZABAN_MODE=cloud … npm run build` | **passes** (525 kB JS chunk; chunk-size warning only) **[verified]** |
-| Browser e2e | `npm run test:e2e` | **3 passed** after `npx playwright install chromium` **[verified]** |
-| Edge `_shared` sync | regenerate into temp + diff | **in sync** with `src/{engine,content,planner,session}.ts` **[verified]** |
-| Supabase project reachable | `GET /auth/v1/health` (apikey) | **200** **[verified]** |
-| Anonymous DB access blocked | `GET /rest/v1/levels` / `learner_state` (anon) | **401 permission denied** (no anon grants) **[verified]** |
-| Edge CORS | `POST /functions/v1/zaban-api` bad `Origin` | **403 Forbidden origin** **[verified]** |
-| Edge auth | POST no token / fake token | **401**; JWT verified by platform (`verify_jwt=true`) **[verified]** |
-| Hosted Auth signup | `GET /auth/v1/settings` | `disable_signup:true`, `anonymous_users:false`, `mailer_autoconfirm:false` **[verified]** |
-| GitHub Pages | `GET https://auveenhajar.github.io/Zaban/` | **200**, serving a **cloud-mode** bundle (older hash than `main`) **[verified]** |
-| Edge function deployed | `supabase functions list` | `zaban-api` **ACTIVE v2**; `reminders` **not deployed** (intentional stub) **[verified]** |
-| Remote DB contents | `supabase db query --remote --read-only` | 28 lessons / 163 exercises / 8 levels+units+skills; **22/22 public tables RLS-enabled**; 0 published lessons; global AI budget 0; 0 ai_usage; `attempts`/`daily_activity`/`review_cards`/`saved_vocabulary` empty **[verified]** |
-| Owner account provisioned | `supabase db query --remote` | `profiles` = 1 (`admin`,`active`); `owner_bootstrap` claimed=1/1; `learner_state` created `2026-12-25 19:54:49Z` (onboarded=false, 0 attempts) — **owner has signed in end-to-end** **[verified]** |
-| Schema lint | `supabase db lint --remote` | only a pre-existing `extensions.grant_pg_net_api_access` platform warning, no Zaban-owned issues **[verified]** |
+| Check                       | Command                                            | Result                                                                                                                                                                                                                           |
+| --------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit + SQL security tests   | `npm test`                                         | **36 passed** (engine 8, planner 8, session 5, generate 8, PGlite security 7) **[verified]**                                                                                                                                     |
+| Deno function typecheck     | `deno check supabase/functions/zaban-api/index.ts` | **passes** **[verified]**                                                                                                                                                                                                        |
+| Production build (preview)  | `npm run build` (`tsc -b && vite build`)           | **passes** **[verified]**                                                                                                                                                                                                        |
+| Production build (cloud)    | `VITE_ZABAN_MODE=cloud … npm run build`            | **passes** (525 kB JS chunk; chunk-size warning only) **[verified]**                                                                                                                                                             |
+| Browser e2e                 | `npm run test:e2e`                                 | **3 passed** after `npx playwright install chromium` **[verified]**                                                                                                                                                              |
+| Edge `_shared` sync         | regenerate into temp + diff                        | **in sync** with `src/{engine,content,planner,session}.ts` **[verified]**                                                                                                                                                        |
+| Supabase project reachable  | `GET /auth/v1/health` (apikey)                     | **200** **[verified]**                                                                                                                                                                                                           |
+| Anonymous DB access blocked | `GET /rest/v1/levels` / `learner_state` (anon)     | **401 permission denied** (no anon grants) **[verified]**                                                                                                                                                                        |
+| Edge CORS                   | `POST /functions/v1/zaban-api` bad `Origin`        | **403 Forbidden origin** **[verified]**                                                                                                                                                                                          |
+| Edge auth                   | POST no token / fake token                         | **401**; JWT verified by platform (`verify_jwt=true`) **[verified]**                                                                                                                                                             |
+| Hosted Auth signup          | `GET /auth/v1/settings`                            | `disable_signup:true`, `anonymous_users:false`, `mailer_autoconfirm:false` **[verified]**                                                                                                                                        |
+| GitHub Pages                | `GET https://auveenhajar.github.io/Zaban/`         | **200**, serving a **cloud-mode** bundle (older hash than `main`) **[verified]**                                                                                                                                                 |
+| Edge function deployed      | `supabase functions list`                          | `zaban-api` **ACTIVE v2**; `reminders` **not deployed** (intentional stub) **[verified]**                                                                                                                                        |
+| Remote DB contents          | `supabase db query --remote --read-only`           | 28 lessons / 163 exercises / 8 levels+units+skills; **22/22 public tables RLS-enabled**; 0 published lessons; global AI budget 0; 0 ai_usage; `attempts`/`daily_activity`/`review_cards`/`saved_vocabulary` empty **[verified]** |
+| Owner account provisioned   | `supabase db query --remote`                       | `profiles` = 1 (`admin`,`active`); `owner_bootstrap` claimed=1/1; `learner_state` created `2026-12-25 19:54:49Z` (onboarded=false, 0 attempts) — **owner has signed in end-to-end** **[verified]**                               |
+| Schema lint                 | `supabase db lint --remote`                        | only a pre-existing `extensions.grant_pg_net_api_access` platform warning, no Zaban-owned issues **[verified]**                                                                                                                  |
 
 Prerequisites to reproduce: Node 22+ (CI uses 22; local ran v26), `npm ci` first (deps are not committed). Supabase CLI: `supabase link --project-ref fgqbwgjnobwxeuijjqkd`; read-only SQL requires `supabase db query --remote --read-only`.
 
@@ -37,6 +48,7 @@ Known non-blocking issues: `npm audit` reports 3 **dev-only** vulnerabilities (`
 ## 2. What is actually implemented
 
 ### 2.1 Local preview app (`VITE_ZABAN_MODE=preview`, default) — the most complete surface
+
 - React 19 + TypeScript + Vite 6 + Tailwind 4 PWA; single-file UI in `src/main.tsx` (two roots: `App` preview, `CloudApp` cloud).
 - Device walkthrough (iPhone/Android/Desktop) + "skip", remembered per browser; synthetic accounts (`preview-owner`, `preview-learner`) stored in localStorage (`src/local.ts`).
 - **One-button adaptive flow**: first sign-in → 20-prompt placement across all 8 modalities; otherwise resume the exact pending session cursor, or build today's personalized plan.
@@ -48,6 +60,7 @@ Known non-blocking issues: `npm audit` reports 3 **dev-only** vulnerabilities (`
 - PWA manifest + service worker (app-shell/static cache + push receipt handler).
 
 ### 2.2 Cloud mode (`VITE_ZABAN_MODE=cloud`) — real Supabase, incomplete parity **[gap]**
+
 - `src/cloud.ts` creates the client only when URL + publishable key exist; **fails closed** — no local fallback.
 - `CloudApp` in `src/main.tsx`: walkthrough → invite/recovery password setup (`type=invite|recovery`) → email/password sign-in → server-owned daily practice via the `zaban-api` Edge Function.
 - Server is authoritative: `mutateSession` (`src/session.ts`, shared to Edge) validates session/exercise order, grades server-side, dedupes attempts, and writes with optimistic `revision` compare-and-swap. Browser cannot write learner state (denied at DB level).
@@ -55,12 +68,14 @@ Known non-blocking issues: `npm audit` reports 3 **dev-only** vulnerabilities (`
 - **Cloud is missing vs preview**: the Learn/levels path, mistakes list, reader tap-glossary + custom-text reader, reminder settings UI, freeze purchase UI, richer admin (curriculum/content/flags/analytics), offline handling. Cloud reader renders static `<details>`.
 
 ### 2.3 Server / database foundation — deployed but not end-to-end validated **[gap]**
+
 - Migrations `supabase/migrations/20261225190510_foundation.sql` (22 public tables, RLS on all, grants, `zaban_private.is_active/is_admin`, `reserve_ai`) and `20261225193341_learner_sessions.sql` (`learner_state`, `owner_bootstrap`, `claim_zaban_owner`). Filenames now match the applied remote versions (`zaban_foundation`, `zaban_learner_sessions`) so `supabase db push` / `migration list` track correctly.
 - `zaban-api` (Deno): JWT + confirmed-email + active-profile checks, owner claim on first login, CORS to `ZABAN_APP_ORIGIN`, request size cap, `start/answer/finish/word/goal/flag/freeze/me/accounts/invite/account_status/export`, and **paid AI routes return 503** (disabled).
 - `reminders` returns 503 (deliberately not implemented).
 - Seed `supabase/seed.sql` = 28 draft lessons / 163 exercises, `published=false`.
 
 ### 2.4 AI content generation pipeline — built, dormant (no calls until configured) **[verified: 8 new tests, deno check]**
+
 - `src/generate.ts` (pure): picks the weakest modality + preferred level, builds a strict JSON-schema prompt, validates/bounds/de-dupes an untrusted model response into `Exercise[]`, and merges into `State.generated`. Generated items carry `level` and stable `gen:<modality>:<hash>` IDs.
 - Planner/engine treat `State.generated` as an extra exercise pool (like saved words), so generated items resurface through FSRS and appear in review.
 - `zaban-api` `generate` action: requires `OPENAI_API_KEY` + `ZABAN_TEXT_MODEL`, **atomically reserves budget** (`reserve_ai`) before the call, validates the response, saves via revision CAS, and **deletes the reservation on failure**. Responses expose `ai:{configured,budget_cents}`.
@@ -68,6 +83,7 @@ Known non-blocking issues: `npm audit` reports 3 **dev-only** vulnerabilities (`
 - **Currently inert**: no key/model secret is set, so `generate` returns 503 and the client never calls it. See §"Enabling AI" below.
 
 ### 2.5 Not implemented at all **[gap]**
+
 AI grading/tutoring/transcription/audio synthesis (routes still 503); Web Push delivery + scheduling; shared cross-user generation cache; usage reconciliation to real token cost (reservations currently count at the conservative estimate); real news import; normalized reporting/analytics; content generation/editor/review UI; backups/restore; monthly held-out assessments.
 
 ---
@@ -93,6 +109,7 @@ AI grading/tutoring/transcription/audio synthesis (routes still 503); Web Push d
 - Do not touch the separate `FratctureScore-Research` Supabase project.
 
 ### Enabling AI content generation (owner-only, currently OFF)
+
 1. Create an OpenAI API key with a hard account spend limit.
 2. Set Edge secrets (never commit them, never paste into chat):
    `supabase secrets set OPENAI_API_KEY=sk-… ZABAN_TEXT_MODEL=gpt-… --project-ref fgqbwgjnobwxeuijjqkd`
@@ -101,7 +118,7 @@ AI grading/tutoring/transcription/audio synthesis (routes still 503); Web Push d
    `update public.profiles set monthly_limit_cents = 300 where role = 'admin';`
 4. Redeploy the function: `supabase functions deploy zaban-api --project-ref fgqbwgjnobwxeuijjqkd` (then re-run the smoke tests).
 5. Confirm `me` returns `ai:{configured:true,budget_cents>0}` and inspect a small generated batch before widening.
-Rollback: unset the secrets (or set `ZABAN_SERVER_ENABLED=false`), and set both budget caps back to 0.
+   Rollback: unset the secrets (or set `ZABAN_SERVER_ENABLED=false`), and set both budget caps back to 0.
 
 ---
 
@@ -137,5 +154,6 @@ npm run build     # tsc -b && vite build
 npm run dev       # local preview (default mode)
 npx playwright install chromium && npm run test:e2e
 ```
+
 Cloud build: `VITE_ZABAN_MODE=cloud VITE_SUPABASE_URL=… VITE_SUPABASE_PUBLISHABLE_KEY=… npm run build`.
 Deploy is manual: GitHub → Actions → "Deploy Zaban private beta" (`workflow_dispatch`, owner approval only).

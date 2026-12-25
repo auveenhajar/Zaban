@@ -1,5 +1,7 @@
 # Status — 2026-12-25, milestone 0.1
+
 ## Implemented in local preview
+
 - React/TS/Vite/Tailwind responsive learner/admin UI, PWA manifest, icon, service worker app-shell/static asset cache and push receipt/click handler.
 - Device chooser walkthrough and local remembered login/installation state.
 - 24 seed lessons, fixed levels and preview path, letter/word recognition, typed responses and known alternatives, dictation/device speech, recorded speaking (self-evaluated), Tehrani/standard practice, reading stories and original fictional headline exercises. Seed examples are unreviewed.
@@ -8,11 +10,17 @@
 - Glossary-assisted reader and pasted text, saved vocabulary, recall practice; real external news import and contextual AI lookup not implemented.
 - Short baseline skill-check exercise set and assessment score storage; not a validated placement test or automatic prerequisite/test-out mechanism.
 - Reminder settings and deterministic slot/quiet-hours/suppression helper; NOT actual notification scheduling/delivery.
+
 ## Foundational server code (not deployed, not integrated, not validated)
+
 Dedicated Supabase migration with profile/shared content/private user rows, RLS and restricted writes, atomic AI reservation default zero; starter Edge Function for authenticated admin invite/status and own export, hard disabled by default; auth disabled public signup config. Real user redemption, profile bootstrap, deletion, session revocation, sync and authoritative learning transactions need completion. RLS and Edge Function tests against actual Postgres/Supabase are outstanding. Reminder function deliberately returns unavailable.
+
 ## Pending, carried forward in product scope
+
 Production authentication and account controls, cross-device progress, server-owned attempt/FSRS/streak transactions, richer adaptive selection and prerequisite graph, robust modality placement and monthly held-out assessment; curriculum generation/400 objectives and native review; actual OpenAI structured generation/flexible grading/explanations/tutor/audio synthesis/caching/transcription; validated speech and iPhone mic; real contextual lookup/news integration and comprehension; full admin content generation/editor/review/audio/analytics/logs/limits UI; actual subscriptions/VAPID/cron, retries and delivery recheck, iOS/Android tests; secure offline mutation sync, server budget reconciliation and rate limiting, audit/exports/deletion, backup restore, security tests. No external infrastructure created.
+
 ## Tests
+
 - npm test: 8 engine tests passed.
 - npm run build: TypeScript and Vite production build passed.
 - Playwright test suite authored; browser execution status below.
@@ -22,6 +30,7 @@ Production authentication and account controls, cross-device progress, server-ow
 - Versioned SQL seed file contains the same draft curriculum for eventual server-side review/publication; the SQL migration and draft seed are not applied to a remote project.
 
 ## Live development infrastructure — 2026-12-25
+
 - Dedicated Supabase project Zaban verified healthy (US West); foundation migration applied once and draft seed loaded.
 - Verified 20/20 public tables with RLS enabled; 8 levels, 24 unpublished lessons and 147 draft exercises; 0 learner profiles; global AI budget 0 cents.
 - Explicit grants; role/status helpers moved to non-exposed zaban_private schema, budget function uses invoker privileges, foreign-key/index coverage added. Local 13 tests and build passed after these changes.
@@ -29,7 +38,9 @@ Production authentication and account controls, cross-device progress, server-ow
 - Hosted Auth signup settings and invitation redirect URLs must be configured separately; local config does not change hosted project. Do not publish the local preview as a real learner app.
 
 ## Milestone 0.2 — automatic daily learning, cloud foundation
+
 This section supersedes earlier contradictory milestone status.
+
 - Local preview: 28 seed lessons / 163 draft exercises; placement expanded to 20 prompts (including receptive listening and separate self-rated speaking, not a validated proficiency instrument). One button starts placement, resumes exactly, or selects a personalized session. Due FSRS, mistakes, newly saved vocabulary, distinct skill estimates, review/maintenance and new content are interleaved automatically; optional manual navigation remains. Seed exhaustion still yields review; new AI exercises are NOT generated yet.
 - Added server-owned session transition module, service-only private state writes and owner bootstrap, authenticated Edge API and opt-in cloud frontend. Cloud sources build, but hosted auth, Edge, signup restrictions, real invitations, cross-device session integration and actual device/audio behavior have not been validated end-to-end. Edge function not deployed; no public Pages rollout. Cloud feature parity with preview remains incomplete.
 - Dev Supabase: additive migration applied and 28/163 draft seed verified; 22/22 public tables RLS enabled; authenticated role cannot update learner_state or execute owner claim; one pending owner email privately reserved; zero real profiles. Global AI budget still zero; no paid calls.
@@ -37,6 +48,7 @@ This section supersedes earlier contradictory milestone status.
 - Pending: hosted invitation and password setup, deployment authorization, open signup restriction & redirect verification, complete cloud integrations, reliable audio/AI grading/generation and budget reconciliation, push delivery, comprehensive admin, longitudinal metrics and security/backup validation. No secrets or personal owner email committed.
 
 ## Private beta rollout — 2026-12-25
+
 - Owner authorized private beta deployment, not paid AI use. Cloud-only Pages workflow configured with the project's public/publishable key (not a privileged key) and URL; manual deployment requires GitHub Pages source setup. No preview accounts on a cloud build.
 - Cloud onboarding now includes the device walkthrough, PWA service worker registration, and a password setup screen for invitation/recovery redirects. These are not yet validated with real Auth redirects.
 - Supabase Edge Function zaban-api deployed v1 with JWT verification and the default disabled server gate; deployment metadata reports ACTIVE but API access is intentionally not enabled until hosted Auth configuration is secured.
