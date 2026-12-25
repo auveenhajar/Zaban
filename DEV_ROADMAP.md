@@ -57,7 +57,7 @@ Guiding constraints: invitation-only, server-authoritative progress, modality-sp
 ## P2 — Capability build-out (requires owner approval where noted)
 
 10. **Secure AI integration** _(generation pipeline **done** in `src/generate.ts` + `zaban-api`; remaining work is enabling + hardening)._ Still to do: enable per owner approval and inspect quality; add a shared cross-user generation cache; reconcile reservations to real token cost; implement server-side `grade`/`tutor`/`transcribe`. Follow `AI_INTEGRATION.md`; keep fail-closed.
-11. **Web Push reminders.** Implement `reminders`, VAPID, per-slot dedup, quiet hours/DST, subscription management; validate on installed iOS/Android.
+11. **Web Push reminders.** **Built**: `reminders` sends real pushes (VAPID + `npm:web-push`), per-device/day/slot dedup, quiet hours, skips users who already practised; `pg_cron` runs it every 5 min; in-app subscribe/unsubscribe in Profile. Remaining: validate delivery on installed iOS/Android, DST edge cases, and subscription cleanup.
 12. **Admin console completion.** Content draft/review/publish, flags triage, analytics, limits, audit, export/backup — beyond current invite/suspend.
 13. **Offline + conflict handling.** Cache practice offline, sync with idempotency IDs and revision CAS; define conflict UX.
 14. **Assessments + analytics.** Monthly held-out assessments, longitudinal skill trends.

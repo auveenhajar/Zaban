@@ -35,6 +35,8 @@ const aiInfo = (profile: { monthly_limit_cents: number }) => ({
   configured: aiConfigured,
   budget_cents: profile.monthly_limit_cents,
 });
+// Web Push: the public key is shared with the client so learners can subscribe in-app.
+const pushInfo = { publicKey: Deno.env.get('VAPID_PUBLIC_KEY') ?? null };
 async function callOpenAiJson(
   key: string,
   model: string,
@@ -136,7 +138,13 @@ Deno.serve(async (req) => {
         row = r.data;
       }
       if (action === 'me')
-        return json({ profile, ai: aiInfo(profile), state: row.state, revision: row.revision });
+        return json({
+          profile,
+          ai: aiInfo(profile),
+          push: pushInfo,
+          state: row.state,
+          revision: row.revision,
+        });
       const state = row.state as State;
       let next: State;
       try {
@@ -145,7 +153,8 @@ Deno.serve(async (req) => {
         if (e instanceof SessionError) return json({ error: e.message }, 409);
         throw e;
       }
-      if (next === state) return json({ profile, ai: aiInfo(profile), state, revision: row.revision });
+      if (next === state)
+        return json({ profile, ai: aiInfo(profile), push: pushInfo, state, revision: row.revision });
       const { data: saved, error: writeError } = await admin
         .from('learner_state')
         .update({ state: next, revision: row.revision + 1, updated_at: new Date().toISOString() })
@@ -155,7 +164,13 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (writeError) return json({ error: 'Could not save progress' }, 503);
       if (!saved) return json({ error: 'Progress changed on another device. Refresh and resume.' }, 409);
-      return json({ profile, ai: aiInfo(profile), state: saved.state, revision: saved.revision });
+      return json({
+        profile,
+        ai: aiInfo(profile),
+        push: pushInfo,
+        state: saved.state,
+        revision: saved.revision,
+      });
     }
     if (action === 'generate') {
       if (!aiConfigured) return json({ error: 'AI integration not configured' }, 503);
@@ -191,7 +206,14 @@ Deno.serve(async (req) => {
         const exercises = parseGenerated(spec, raw, existing);
         const merged = mergeGenerated(state, exercises);
         if (merged === state)
-          return json({ profile, ai: aiInfo(profile), state, revision: row.revision, generated: 0 });
+          return json({
+            profile,
+            ai: aiInfo(profile),
+            push: pushInfo,
+            state,
+            revision: row.revision,
+            generated: 0,
+          });
         // Rebuild an unstarted session so freshly generated material appears immediately instead of
         // waiting for the next session. A session that has already progressed is left untouched.
         let result = merged;
@@ -218,6 +240,7 @@ Deno.serve(async (req) => {
         return json({
           profile,
           ai: aiInfo(profile),
+          push: pushInfo,
           state: saved.state,
           revision: saved.revision,
           generated: exercises.length,
@@ -258,7 +281,14 @@ Deno.serve(async (req) => {
           ? state
           : { ...state, words: [...state.words, { fa: parsed.fa, en: parsed.en }] };
         if (merged === state)
-          return json({ profile, ai: aiInfo(profile), state, revision: row.revision, word: parsed });
+          return json({
+            profile,
+            ai: aiInfo(profile),
+            push: pushInfo,
+            state,
+            revision: row.revision,
+            word: parsed,
+          });
         const { data: saved, error: writeError } = await admin
           .from('learner_state')
           .update({ state: merged, revision: row.revision + 1, updated_at: new Date().toISOString() })
@@ -270,6 +300,7 @@ Deno.serve(async (req) => {
         return json({
           profile,
           ai: aiInfo(profile),
+          push: pushInfo,
           state: saved.state,
           revision: saved.revision,
           word: parsed,
@@ -278,6 +309,22 @@ Deno.serve(async (req) => {
         await admin.from('ai_usage').delete().eq('id', reservation);
         return json({ error: 'Could not look up that word' }, 503);
       }
+    }
+    if (action === 'push_subscribe') {
+      const sub = body.subscription as Record<string, unknown> | undefined;
+      if (!sub || typeof sub !== 'object' || typeof sub.endpoint !== 'string' || sub.endpoint.length > 1000)
+        return json({ error: 'Invalid subscription' }, 400);
+      const { error } = await admin
+        .from('push_subscriptions')
+        .upsert({ user_id: user.id, endpoint: sub.endpoint, subscription: sub }, { onConflict: 'endpoint' });
+      if (error) return json({ error: 'Could not save subscription' }, 503);
+      return json({ ok: true });
+    }
+    if (action === 'push_unsubscribe') {
+      const endpoint = String(body.endpoint || '');
+      if (!endpoint) return json({ error: 'Invalid subscription' }, 400);
+      await admin.from('push_subscriptions').delete().eq('user_id', user.id).eq('endpoint', endpoint);
+      return json({ ok: true });
     }
     if (action === 'accounts') {
       if (profile.role !== 'admin') return json({ error: 'Administrator required' }, 403);

@@ -68,7 +68,7 @@ import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile }
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button } from './ui';
+import { label, nav, id, fa, say, Button, urlBase64ToUint8Array } from './ui';
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -230,6 +230,45 @@ export function CloudApp() {
       setPeople(r.accounts);
     } catch (e) {
       setError(String(e));
+    }
+  }
+  async function enablePush() {
+    setError('');
+    setBusy(true);
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window))
+        throw new Error('This browser does not support notifications.');
+      if (!cloud?.push?.publicKey) throw new Error('Notifications are not configured yet.');
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cloud.push.publicKey),
+      });
+      await cloudCall({ action: 'push_subscribe', subscription: subscription.toJSON() });
+      setError('Notifications enabled on this device.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function disablePush() {
+    setError('');
+    setBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await cloudCall({ action: 'push_unsubscribe', endpoint: subscription.endpoint }).catch(() => {});
+        await subscription.unsubscribe();
+      }
+      setError('Notifications turned off on this device.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
   useEffect(() => {
@@ -726,6 +765,17 @@ export function CloudApp() {
                   }
                 />
               </label>
+              <div className="inline-form">
+                <Button disabled={busy} onClick={() => void enablePush()}>
+                  Enable on this device
+                </Button>
+                <Button secondary disabled={busy} onClick={() => void disablePush()}>
+                  Turn off
+                </Button>
+              </div>
+              <p className="muted">
+                On iPhone, add Zaban to your Home Screen first, then enable notifications here.
+              </p>
             </div>
             <form
               className="panel"

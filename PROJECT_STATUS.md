@@ -24,6 +24,11 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   settings** (`reminders` action: time + two follow-ups). Push **delivery** is still not implemented.
 - **Chrome:** the greeting renders RTL (correct Farsi punctuation); the sidebar shows the account name
   above a full-width **Sign out** button.
+- **Web Push reminders (built + scheduled):** `reminders` Edge Function sends real push notifications
+  (`npm:web-push`, VAPID), de-duplicated per device/day/slot, respecting quiet hours and skipping users
+  who already practised. `pg_cron` runs it every 5 minutes. In-app setup: Profile → Daily reminders →
+  **Enable on this device** (subscribes via `push_subscribe`). Secrets: `VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY`, `ZABAN_CRON_SECRET`. iOS requires the PWA be added to the Home Screen first.
 
 ---
 

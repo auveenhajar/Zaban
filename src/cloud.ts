@@ -21,6 +21,7 @@ export type CloudState = {
   state: State;
   revision: number;
   ai?: { configured: boolean; budget_cents: number };
+  push?: { publicKey: string | null };
 };
 export async function cloudCall<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('Cloud configuration is incomplete');
