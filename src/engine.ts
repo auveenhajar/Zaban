@@ -1,10 +1,11 @@
 import {fsrs,createEmptyCard,Rating,type Card,type Grade} from 'ts-fsrs';
 import {lessons,type Exercise,type Modality} from './content';
+import type {PlannedPractice} from './planner';
 export const modalities:Modality[]=['script','reading','spelling','writing','listening','speaking','vocabulary','register'];
 export type Attempt={id:string;exerciseId:string;skill:Modality;concept:string;correct:boolean;assisted:boolean;at:string;response:string};
 export type Review={exerciseId:string;card:Card;skill:Modality;concept:string};
 export type Prefs={goal:number;timezone:string;reminders:boolean;time:string;follow1:number;follow2:number;quietStart:string;quietEnd:string};
-export type State={attempts:Attempt[];reviews:Record<string,Review>;completed:string[];activity:Record<string,number>;sessions:Record<string,string>;frozen:string[];freezes:number;xp:number;gems:number;words:{fa:string;en:string}[];prefs:Prefs;placement:Partial<Record<Modality,number>>;onboarded:boolean;flags:string[];assessments:{at:string;score:number}[]};
+export type State={attempts:Attempt[];reviews:Record<string,Review>;completed:string[];activity:Record<string,number>;sessions:Record<string,string>;frozen:string[];freezes:number;xp:number;gems:number;words:{fa:string;en:string}[];prefs:Prefs;placement:Partial<Record<Modality,number>>;selfReported?:Partial<Record<Modality,number>>;pendingSession?:PlannedPractice;onboarded:boolean;flags:string[];assessments:{at:string;score:number}[]};
 export const fresh=():State=>({attempts:[],reviews:{},completed:[],activity:{},sessions:{},frozen:[],freezes:2,xp:0,gems:0,words:[],prefs:{goal:20,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',reminders:false,time:'17:00',follow1:120,follow2:240,quietStart:'22:00',quietEnd:'07:00'},placement:{},onboarded:false,flags:[],assessments:[]});
 export function normalize(s:string){return s.normalize('NFKC').replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\s\u200c\u200d،؛؟!.,?]/g,'').toLowerCase();}
 export const matches=(e:Exercise,answer:string)=>!!answer.trim()&&e.answers.some(x=>normalize(x)===normalize(answer));

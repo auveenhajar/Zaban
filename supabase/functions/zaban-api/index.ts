@@ -1,10 +1,12 @@
-// Initial server adapter; NOT deployed or exercised against a live project.
-// Keep disabled until user authorizes infrastructure and API usage.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// Authenticated beta server. No paid AI routes are enabled.
+// Deploy only after validation of hosted Auth and redirect settings.
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
+import {fresh,type State} from '../_shared/engine.ts';
+import {mutateSession,SessionError,type SessionCommand} from '../_shared/session.ts';
 const url=Deno.env.get('SUPABASE_URL')!;
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const origin=Deno.env.get('ZABAN_APP_ORIGIN')||'http://localhost:5173';
-const redirect=Deno.env.get('ZABAN_INVITE_REDIRECT')||origin;
+const origin=Deno.env.get('ZABAN_APP_ORIGIN')||'https://auveenhajar.github.io';
+const redirect=Deno.env.get('ZABAN_INVITE_REDIRECT')||origin+'/Zaban/';
 const admin=createClient(url,service,{auth:{persistSession:false}});
 const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type, apikey, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers});
@@ -16,11 +18,37 @@ Deno.serve(async(req)=>{
  const token=req.headers.get('authorization')?.replace(/^Bearer /i,'');
  if(!token)return json({error:'Authentication required'},401);
  const {data:{user},error:authError}=await admin.auth.getUser(token);
- if(authError||!user)return json({error:'Authentication required'},401);
- const {data:profile}=await admin.from('profiles').select('id,role,status').eq('id',user.id).single();
+ if(authError||!user||!user.email_confirmed_at)return json({error:'Authentication required'},401);
+ let {data:profile}=await admin.from('profiles').select('id,name,role,status,monthly_limit_cents').eq('id',user.id).maybeSingle();
+ if(!profile&&user.email&&user.email_confirmed_at){
+  const {data:claimed,error}=await admin.rpc('claim_zaban_owner',{p_user:user.id,p_email:user.email.toLowerCase()});
+  if(error)return json({error:'Account activation unavailable'},503);
+  if(claimed){const r=await admin.from('profiles').select('id,name,role,status,monthly_limit_cents').eq('id',user.id).single();profile=r.data;}
+ }
  if(profile?.status!=='active')return json({error:'Inactive account'},403);
  try{
-  const body=await req.json();const action=body.action;
+  const raw=await req.text();if(raw.length>9000)return json({error:'Request too large'},413);
+  const body=JSON.parse(raw);const action=body.action;
+  if(action==='me'||['start','answer','finish','word','goal','flag','freeze'].includes(action)){
+   let {data:row,error}=await admin.from('learner_state').select('state,revision').eq('user_id',user.id).maybeSingle();
+   if(error)return json({error:'Progress unavailable'},503);
+   if(!row){
+    const initial=fresh(); if(typeof body.timezone==='string'){try{new Intl.DateTimeFormat('en',{timeZone:body.timezone});initial.prefs.timezone=body.timezone}catch{}}
+    const {error:createError}=await admin.from('learner_state').upsert({user_id:user.id,state:initial},{onConflict:'user_id',ignoreDuplicates:true});if(createError)return json({error:'Progress initialization failed'},503);
+    const r=await admin.from('learner_state').select('state,revision').eq('user_id',user.id).single();if(r.error||!r.data)return json({error:'Progress unavailable'},503);row=r.data;
+   }
+   if(action==='me')return json({profile,state:row.state,revision:row.revision});
+   const state=row.state as State;let next:State;
+   try{next=mutateSession(state,body as SessionCommand,new Date())}catch(e){if(e instanceof SessionError)return json({error:e.message},409);throw e}
+   if(next===state)return json({profile,state,revision:row.revision});
+   const {data:saved,error:writeError}=await admin.from('learner_state').update({state:next,revision:row.revision+1,updated_at:new Date().toISOString()}).eq('user_id',user.id).eq('revision',row.revision).select('state,revision').maybeSingle();
+   if(writeError)return json({error:'Could not save progress'},503);if(!saved)return json({error:'Progress changed on another device. Refresh and resume.'},409);
+   return json({profile,state:saved.state,revision:saved.revision});
+  }
+  if(action==='accounts'){
+   if(profile.role!=='admin')return json({error:'Administrator required'},403);
+   const {data,error}=await admin.from('profiles').select('id,name,role,status,monthly_limit_cents').order('created_at');if(error)return json({error:'Cannot load accounts'},503);return json({accounts:data});
+  }
   if(action==='invite'){
    if(profile.role!=='admin')return json({error:'Administrator required'},403);
    const email=String(body.email||'').trim().toLowerCase(),name=String(body.name||'').trim();
@@ -43,7 +71,7 @@ Deno.serve(async(req)=>{
    return json({ok:true});
   }
   if(action==='export'){
-   const tables=['attempts','review_cards','lesson_progress','daily_activity','learner_preferences','saved_vocabulary'] as const;
+   const tables=['learner_state','attempts','review_cards','lesson_progress','daily_activity','learner_preferences','saved_vocabulary'] as const;
    const result:Record<string,unknown>={};
    for(const table of tables){const {data,error}=await admin.from(table).select('*').eq('user_id',user.id);if(error)return json({error:'Export incomplete'},500);result[table]=data;}
    return json(result);

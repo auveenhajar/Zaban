@@ -4,7 +4,7 @@ import {fresh,record,complete,streak,normalize,matches,due,reminderSlot,reserveB
 const at=new Date('2026-12-25T19:00:00Z');
 const e:Exercise={id:'x',kind:'type',skill:'spelling',concept:'کتاب',prompt:'Book',answers:['کتاب'],explanation:'Book'};
 describe('learning engine',()=>{
- it('seeds 24 distinct, nonempty lessons',()=>{expect(lessons).toHaveLength(24);expect(new Set(lessons.map(x=>x.id)).size).toBe(24);expect(lessons.every(x=>x.exercises.length>0)).toBe(true)});
+ it('seeds 28 distinct, nonempty lessons',()=>{expect(lessons).toHaveLength(28);expect(new Set(lessons.map(x=>x.id)).size).toBe(28);expect(lessons.every(x=>x.exercises.length>0)).toBe(true)});
  it('normalizes Persian Unicode variants but does not forgive spelling',()=>{expect(normalize('كِتاب‌!')).toBe('کتاب');expect(matches(e,'كِتاب')).toBe(true);expect(matches(e,'کتب')).toBe(false)});
  it('supports accepted alternatives',()=>{expect(matches({...e,answers:['می‌خواهم','می‌خوام']},'می خوام')).toBe(true)});
  it('schedules using FSRS and keeps modalities separate',()=>{let s=record(fresh(),e,'کتاب',true,false,'a',at);const k=reviewKey(e);expect(s.reviews[k].card.reps).toBe(1);s=record(s,{...e,skill:'reading'},'no',false,false,'b',at);expect(Object.keys(s.reviews)).toHaveLength(2);expect(s.reviews[k].card.reps).toBe(1);expect(due(s,new Date('2027-12-25')).length).toBe(2)});

@@ -1,0 +1,44 @@
+import {fsrs,createEmptyCard,Rating,type Card,type Grade} from 'npm:ts-fsrs@5.4.2';
+import {lessons,type Exercise,type Modality} from './content.ts';
+import type {PlannedPractice} from './planner.ts';
+export const modalities:Modality[]=['script','reading','spelling','writing','listening','speaking','vocabulary','register'];
+export type Attempt={id:string;exerciseId:string;skill:Modality;concept:string;correct:boolean;assisted:boolean;at:string;response:string};
+export type Review={exerciseId:string;card:Card;skill:Modality;concept:string};
+export type Prefs={goal:number;timezone:string;reminders:boolean;time:string;follow1:number;follow2:number;quietStart:string;quietEnd:string};
+export type State={attempts:Attempt[];reviews:Record<string,Review>;completed:string[];activity:Record<string,number>;sessions:Record<string,string>;frozen:string[];freezes:number;xp:number;gems:number;words:{fa:string;en:string}[];prefs:Prefs;placement:Partial<Record<Modality,number>>;selfReported?:Partial<Record<Modality,number>>;pendingSession?:PlannedPractice;onboarded:boolean;flags:string[];assessments:{at:string;score:number}[]};
+export const fresh=():State=>({attempts:[],reviews:{},completed:[],activity:{},sessions:{},frozen:[],freezes:2,xp:0,gems:0,words:[],prefs:{goal:20,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',reminders:false,time:'17:00',follow1:120,follow2:240,quietStart:'22:00',quietEnd:'07:00'},placement:{},onboarded:false,flags:[],assessments:[]});
+export function normalize(s:string){return s.normalize('NFKC').replace(/ي|ى/g,'ی').replace(/ك/g,'ک').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\s\u200c\u200d،؛؟!.,?]/g,'').toLowerCase();}
+export const matches=(e:Exercise,answer:string)=>!!answer.trim()&&e.answers.some(x=>normalize(x)===normalize(answer));
+export const dateKey=(date:Date,tz:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+export const shiftDay=(s:string,d:number)=>{const t=new Date(s+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+d);return t.toISOString().slice(0,10)};
+export const reviewKey=(e:Exercise)=>e.skill+':'+e.concept;
+const scheduler=fsrs({enable_fuzz:false});
+export function record(s:State,e:Exercise,response:string,correct:boolean,assisted:boolean,id:string,at=new Date()):State{
+ if(s.attempts.some(a=>a.id===id))return s;
+ const key=reviewKey(e),previous=s.reviews[key]?.card;
+ const card=previous?{...previous,due:new Date(previous.due),last_review:previous.last_review?new Date(previous.last_review):undefined}:createEmptyCard(at);
+ const grade:Grade=!correct?Rating.Again:assisted?Rating.Hard:Rating.Good;
+ const next=scheduler.next(card,at,grade).card;
+ return {...s,attempts:[...s.attempts,{id,exerciseId:e.id,skill:e.skill,concept:e.concept,correct,assisted,at:at.toISOString(),response}],reviews:{...s.reviews,[key]:{exerciseId:e.id,card:next,skill:e.skill,concept:e.concept}},xp:s.xp+(correct?(assisted?2:10):0)};
+}
+export function complete(s:State,lessonId:string,sessionId:string,minutes:number,now=new Date()):State {
+ if(s.sessions[sessionId])return s;
+ const today=dateKey(now,s.prefs.timezone);const frozen=[...s.frozen];let freezes=s.freezes;
+ const last=Object.keys(s.activity).filter(d=>d<today).sort().at(-1);
+ if(last&&s.activity[today]===undefined){for(let d=shiftDay(last,1);d<today;d=shiftDay(d,1)){if(!s.activity[d]&&!frozen.includes(d)&&freezes>0){frozen.push(d);freezes--;}else if(!s.activity[d]&&!frozen.includes(d))break;}}
+ return {...s,sessions:{...s.sessions,[sessionId]:today},completed:[...new Set([...s.completed,lessonId])],activity:{...s.activity,[today]:(s.activity[today]||0)+Math.max(1,Math.round(minutes))},freezes,frozen,gems:s.gems+5};
+}
+export function streak(s:State,now=new Date()){let d=dateKey(now,s.prefs.timezone);if(!s.activity[d]&&!s.frozen.includes(d))d=shiftDay(d,-1);let count=0;while(s.activity[d]||s.frozen.includes(d)){count++;d=shiftDay(d,-1)}return count;}
+export function due(s:State,now=new Date()){return Object.values(s.reviews).filter(r=>new Date(r.card.due)<=now).sort((a,b)=>new Date(a.card.due).getTime()-new Date(b.card.due).getTime());}
+export function mastery(s:State,skill:Modality){const a=s.attempts.filter(x=>x.skill===skill);return a.length?Math.round(100*a.filter(x=>x.correct&&!x.assisted).length/a.length):null;}
+export const nextLesson=(s:State)=>lessons.find(l=>!s.completed.includes(l.id))||lessons[0];
+export function reviewExercises(s:State){const all=[...lessons.flatMap(l=>l.exercises),...s.words.map(w=>({id:'saved:'+w.fa,kind:'type' as const,skill:'vocabulary' as const,concept:w.fa,prompt:'Write in Persian: '+w.en,answers:[w.fa],explanation:w.fa+' — '+w.en}))];return due(s).map(r=>all.find(e=>e.skill===r.skill&&e.concept===r.concept&&e.kind!=='choice')||all.find(e=>e.id===r.exerciseId)).filter((x):x is Exercise=>!!x)}
+const mins=(t:string)=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+export function reminderSlot(p:Prefs,now:Date,activityMinutes:number,already:number[]=[]):number|null{
+ if(!p.reminders||activityMinutes>=p.goal)return null;
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:p.timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);const m=mins(parts),start=mins(p.quietStart),end=mins(p.quietEnd);
+ if(start!==end&&(start<end?m>=start&&m<end:m>=start||m<end))return null;
+ const times=[mins(p.time),mins(p.time)+p.follow1,mins(p.time)+p.follow2];
+ const i=times.findIndex((t,i)=>t<1440&&m>=t&&m<t+5&&!already.includes(i));return i<0?null:i;
+}
+export function reserveBudget(used:number,reserved:number,estimate:number,limit:number){return Number.isFinite(estimate)&&estimate>0&&used+reserved+estimate<=limit;}

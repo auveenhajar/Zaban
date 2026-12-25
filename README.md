@@ -17,17 +17,18 @@ npm run preview
 The production build enables the manifest and service worker on localhost/HTTPS. On a Mac you can also use `npx vite --host 127.0.0.1`. Browser tests: `npx playwright install chromium && npm run test:e2e`. If you already have an actual Chromium executable, set CHROMIUM_PATH to its path.
 
 ## What to try
-1. Run several alphabet exercises; check feedback, XP, and saved history.
+1. Press Start placement. Answer or skip the 20 baseline prompts; speaking is self-rated. Finish it, then press Start my personalized practice. Quit mid-session and resume at the exact next prompt.
 2. Complete a lesson, review the calendar and freeze balance.
-3. Open Review, add vocabulary, practice it, and see FSRS due cards.
+3. Save a new word. The daily planner pulls it, due cards and mistakes into practice automatically; Review remains optional.
 4. Open Explore, tap glossary words, save them, paste text.
 5. Open Profile to change goals/reminder preferences and export local progress.
 6. In Admin create a local invitation, sign out, redeem it once, verify separate progress. It works only in the same browser storage.
 7. Try recording a short spoken response; locally replay it. Persian device voice playback is only available if your browser exposes a Persian voice. No OpenAI calls.
 
-## Next step — authorization needed
-Create a NEW GitHub repository named Zaban and dedicated Supabase project. Keep this separate from OHSU and FractureScore. Before any hosted changes, confirm which repo/project to use and authorize development infrastructure. We can then implement and validate the production authentication/data adapter, apply migration against a disposable local/dev Supabase instance, configure disabled public sign-up and secure admin bootstrap, and test RLS. Do not send service-role or OpenAI secrets in chat; enter them as server-side secrets through approved setup. Supabase URL and publishable/anon key can be public; service key must never ship. OpenAI model IDs and actual pricing/availability must be verified before integration and the owner must define a budget. VAPID keys, notification scheduler and secure subscription handling also need configuration. 
-No production deployment or paid API calls are authorized by this package. GitHub Pages workflow is manual and currently builds the LOCAL preview, not a secure service; do not run it until the preview is explicitly approved, or production adapter is completed.
+## Hosted development setup
+The dedicated Zaban Supabase has both versioned migrations and the 28-lesson draft seed. The private owner email is reserved in the database, not stored in source. No real Auth identity or active account is created yet.
+The default frontend is still a local preview. For a cloud beta, configure the public variables in `.env.example` with `VITE_ZABAN_MODE=cloud`; configure hosted Auth to disable public signups and use the approved exact app redirect. Deploy the Edge Function with its shared modules only after testing, set its exact allowed origin/redirect and enable `ZABAN_SERVER_ENABLED`. Then provision a verified owner Auth account, test login/invitations/suspension/isolation/resume across devices, and verify no mock fallback. A cloud-mode build with missing configuration fails closed. No service role or OpenAI secrets in the frontend. GitHub Pages deployment remains manual; do not publish the preview as a real invitation-only app. No paid AI calls or production publishing authorized.
+The cloud beta currently supports core learning, basic account admin, vocabulary, reader, and goal preferences; some preview features are not yet integrated in cloud mode (see STATUS).
 
 ## Documents
 PRODUCT_SPEC, ARCHITECTURE, CURRICULUM, DATABASE, AI_INTEGRATION, ROADMAP, STATUS, AGENTS. See STATUS for realistic implementation/test state.
