@@ -180,3 +180,33 @@ export function mergeGenerated(s: State, exercises: Exercise[]): State {
   if (!add.length) return s;
   return { ...s, generated: [...(s.generated ?? []), ...add] };
 }
+
+export type WordLookup = { fa: string; en: string; explanation: string };
+
+export function estimateLookupCents(): number {
+  return 1;
+}
+
+// Turn an English term into a ready-to-practice Persian flashcard.
+export function buildWordPrompt(en: string) {
+  const system =
+    'You are a Persian (Farsi) dictionary and language tutor. Respond with strict JSON only. Use correct Persian spelling, including half-spaces (ZWNJ) where required.';
+  const user = `Give the most natural Persian (Farsi) word or short phrase for the English term "${en}". Prefer everyday conversational (Tehrani) usage, and note the standard written form when it differs. Return JSON with: fa (the Persian in Persian script), en (the English term), explanation (one short line that may mention register or usage).`;
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['fa', 'en', 'explanation'],
+    properties: { fa: { type: 'string' }, en: { type: 'string' }, explanation: { type: 'string' } },
+  };
+  return { system, user, schema };
+}
+
+export function parseWordLookup(raw: unknown): WordLookup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const fa = text(o.fa, 120),
+    en = text(o.en, 120),
+    explanation = text(o.explanation, 240);
+  if (!fa || !en || !explanation) return null;
+  return { fa, en, explanation };
+}

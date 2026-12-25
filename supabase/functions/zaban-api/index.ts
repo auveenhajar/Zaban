@@ -6,11 +6,13 @@ import { fresh, reviewKey, dateKey, type State } from '../_shared/engine.ts';
 import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
 import {
   buildPrompt,
+  buildWordPrompt,
   estimateCents,
+  estimateLookupCents,
   generationRequest,
   mergeGenerated,
   parseGenerated,
-  type GenerationSpec,
+  parseWordLookup,
 } from '../_shared/generate.ts';
 import { beginPlan, planDaily } from '../_shared/planner.ts';
 const url = Deno.env.get('SUPABASE_URL')!;
@@ -33,8 +35,14 @@ const aiInfo = (profile: { monthly_limit_cents: number }) => ({
   configured: aiConfigured,
   budget_cents: profile.monthly_limit_cents,
 });
-async function callOpenAi(key: string, model: string, spec: GenerationSpec) {
-  const { system, user, schema } = buildPrompt(spec);
+async function callOpenAiJson(
+  key: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: unknown,
+  temperature = 0.7,
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
@@ -48,11 +56,8 @@ async function callOpenAi(key: string, model: string, spec: GenerationSpec) {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'zaban_exercises', strict: true, schema },
-        },
-        temperature: 0.7,
+        response_format: { type: 'json_schema', json_schema: { name: 'zaban', strict: true, schema } },
+        temperature,
       }),
     });
     if (!res.ok) throw new Error('provider status ' + res.status);
@@ -106,7 +111,7 @@ Deno.serve(async (req) => {
     const action = body.action;
     if (
       action === 'me' ||
-      ['start', 'answer', 'finish', 'word', 'goal', 'name', 'flag', 'freeze'].includes(action)
+      ['start', 'answer', 'finish', 'word', 'goal', 'name', 'reminders', 'flag', 'freeze'].includes(action)
     ) {
       let { data: row, error } = await admin
         .from('learner_state')
@@ -171,10 +176,13 @@ Deno.serve(async (req) => {
       });
       if (reserveError || !reservation) return json({ error: 'AI budget unavailable' }, 503);
       try {
-        const raw = await callOpenAi(
+        const { system, user: prompt, schema } = buildPrompt(spec);
+        const raw = await callOpenAiJson(
           Deno.env.get('OPENAI_API_KEY')!,
           Deno.env.get('ZABAN_TEXT_MODEL')!,
-          spec,
+          system,
+          prompt,
+          schema,
         );
         const existing = [
           ...Object.values(state.reviews).map((r) => r.skill + ':' + r.concept),
@@ -217,6 +225,58 @@ Deno.serve(async (req) => {
       } catch {
         await admin.from('ai_usage').delete().eq('id', reservation);
         return json({ error: 'Content generation failed' }, 503);
+      }
+    }
+    if (action === 'lookup') {
+      if (!aiConfigured) return json({ error: 'AI integration not configured' }, 503);
+      const en = String(body.en || '').trim();
+      if (!en || en.length > 200) return json({ error: 'Enter an English word or phrase' }, 400);
+      const { data: row, error } = await admin
+        .from('learner_state')
+        .select('state,revision')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error || !row) return json({ error: 'Progress unavailable' }, 503);
+      const state = row.state as State;
+      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai', {
+        p_user: user.id,
+        p_cents: estimateLookupCents(),
+      });
+      if (reserveError || !reservation) return json({ error: 'AI budget unavailable' }, 503);
+      try {
+        const { system, user: prompt, schema } = buildWordPrompt(en);
+        const raw = await callOpenAiJson(
+          Deno.env.get('OPENAI_API_KEY')!,
+          Deno.env.get('ZABAN_TEXT_MODEL')!,
+          system,
+          prompt,
+          schema,
+        );
+        const parsed = parseWordLookup(raw);
+        if (!parsed) throw new Error('unusable response');
+        const merged = state.words.some((w) => w.fa === parsed.fa)
+          ? state
+          : { ...state, words: [...state.words, { fa: parsed.fa, en: parsed.en }] };
+        if (merged === state)
+          return json({ profile, ai: aiInfo(profile), state, revision: row.revision, word: parsed });
+        const { data: saved, error: writeError } = await admin
+          .from('learner_state')
+          .update({ state: merged, revision: row.revision + 1, updated_at: new Date().toISOString() })
+          .eq('user_id', user.id)
+          .eq('revision', row.revision)
+          .select('state,revision')
+          .maybeSingle();
+        if (writeError || !saved) return json({ error: 'Could not save the word' }, 409);
+        return json({
+          profile,
+          ai: aiInfo(profile),
+          state: saved.state,
+          revision: saved.revision,
+          word: parsed,
+        });
+      } catch {
+        await admin.from('ai_usage').delete().eq('id', reservation);
+        return json({ error: 'Could not look up that word' }, 503);
       }
     }
     if (action === 'accounts') {

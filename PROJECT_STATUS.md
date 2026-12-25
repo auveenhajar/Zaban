@@ -18,6 +18,12 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - **Content top-up fixes:** generated content now appears in the _same_ session (the `generate` action
   rebuilds an unstarted `pendingSession`); the planner tops up proactively, keeping roughly two sessions
   of unseen material in reserve (`generationNeeded` = unseen `< max(limit*2, 12)`).
+- **Frictionless vocabulary:** the cloud Review tab takes an **English** word and the new `lookup` action
+  uses AI to produce the Persian flashcard (with half-space/register notes); saved words feed the daily plan.
+- **Profile:** added a **gems shop** (buy streak freezes via the `freeze` action) and **daily reminder
+  settings** (`reminders` action: time + two follow-ups). Push **delivery** is still not implemented.
+- **Chrome:** the greeting renders RTL (correct Farsi punctuation); the sidebar shows the account name
+  above a full-width **Sign out** button.
 
 ---
 

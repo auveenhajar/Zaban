@@ -443,8 +443,15 @@ export function CloudApp() {
           </button>
         )}
         <div className="sidebar-bottom">
-          <strong>{profile.name}</strong>
-          <button onClick={signOut}>Sign out</button>
+          <div className="account-row">
+            <div className="avatar">{profile.name[0]}</div>
+            <div>
+              <strong>{profile.name}</strong>
+            </div>
+          </div>
+          <button className="signout-button" onClick={signOut}>
+            <LogOut size={18} /> Sign out
+          </button>
         </div>
       </aside>
       <main>
@@ -477,7 +484,9 @@ export function CloudApp() {
           <>
             <div className="greeting">
               <div>
-                <h1>سلام، {s.prefs.faName || profile.name}!</h1>
+                <h1 dir="rtl" lang="fa">
+                  سلام، {s.prefs.faName || profile.name}!
+                </h1>
                 <p>Your personalized Persian</p>
               </div>
             </div>
@@ -519,34 +528,47 @@ export function CloudApp() {
         {tab === 'Review' && (
           <>
             <h1>Your words</h1>
-            <p>Due and forgotten words automatically appear in daily practice.</p>
+            <p>
+              Type an English word and Zaban writes the Persian flashcard for you. Everything you add here
+              joins your daily practice automatically — no separate review needed.
+            </p>
             <form
               className="inline-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                void command({ action: 'word', fa: word, en: meaning })
-                  .then(() => {
-                    setWord('');
+                const en = meaning.trim();
+                if (!en) return;
+                setBusy(true);
+                setError('');
+                void command({ action: 'lookup', en })
+                  .then((r) => {
+                    const w = (r as CloudState & { word?: { fa: string } }).word;
                     setMeaning('');
+                    setError(w ? 'Added ' + w.fa + ' to your words.' : 'Word added.');
                   })
-                  .catch((x) => setError(String(x)));
+                  .catch((x) => setError(String(x)))
+                  .finally(() => setBusy(false));
               }}
             >
               <input
-                dir="rtl"
-                placeholder="Persian word"
-                value={word}
-                onChange={(e) => setWord(e.target.value)}
+                placeholder="Type an English word or phrase"
+                value={meaning}
+                onChange={(e) => setMeaning(e.target.value)}
               />
-              <input placeholder="Meaning" value={meaning} onChange={(e) => setMeaning(e.target.value)} />
-              <button className="primary">Add</button>
+              <button className="primary" disabled={busy || !meaning.trim()}>
+                {busy ? 'Adding…' : 'Add with AI'}
+              </button>
             </form>
-            {s.words.map((w) => (
-              <div className="word-row" key={w.fa}>
-                <span>{fa(w.fa)}</span>
-                <span>{w.en}</span>
-              </div>
-            ))}
+            {s.words.length ? (
+              s.words.map((w) => (
+                <div className="word-row" key={w.fa}>
+                  <span>{fa(w.fa)}</span>
+                  <span>{w.en}</span>
+                </div>
+              ))
+            ) : (
+              <p className="muted">No saved words yet.</p>
+            )}
             <Button onClick={startPractice}>Start daily practice</Button>
           </>
         )}
@@ -625,6 +647,86 @@ export function CloudApp() {
                 placeholder="آوین"
               />
             </label>
+            <div className="panel">
+              <h2>Shop</h2>
+              <p className="muted">Spend gems on streak freezes. You have {s.gems} gems.</p>
+              <div className="word-row">
+                <Snowflake />
+                <div>
+                  <strong>{s.freezes}/3 freezes</strong>
+                  <small>Automatically protects a day you miss.</small>
+                </div>
+                <Button
+                  secondary
+                  disabled={busy || s.freezes >= 3 || s.gems < 25}
+                  onClick={() => {
+                    setBusy(true);
+                    setError('');
+                    void command({ action: 'freeze' })
+                      .then(() => setError('Freeze purchased.'))
+                      .catch((x) => setError(String(x)))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  25 gems
+                </Button>
+              </div>
+            </div>
+            <div className="panel">
+              <h2>Daily reminders</h2>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={s.prefs.reminders}
+                  onChange={(e) =>
+                    void command({ action: 'reminders', reminders: e.target.checked }).catch((x) =>
+                      setError(String(x)),
+                    )
+                  }
+                />{' '}
+                Remind me to practice
+              </label>
+              <label>
+                Reminder time
+                <input
+                  type="time"
+                  defaultValue={s.prefs.time}
+                  onBlur={(e) =>
+                    void command({ action: 'reminders', time: e.target.value }).catch((x) =>
+                      setError(String(x)),
+                    )
+                  }
+                />
+              </label>
+              <label>
+                First follow-up (minutes later)
+                <input
+                  type="number"
+                  min={15}
+                  max={720}
+                  defaultValue={s.prefs.follow1}
+                  onBlur={(e) =>
+                    void command({ action: 'reminders', follow1: Number(e.target.value) }).catch((x) =>
+                      setError(String(x)),
+                    )
+                  }
+                />
+              </label>
+              <label>
+                Second follow-up (minutes later)
+                <input
+                  type="number"
+                  min={16}
+                  max={1440}
+                  defaultValue={s.prefs.follow2}
+                  onBlur={(e) =>
+                    void command({ action: 'reminders', follow2: Number(e.target.value) }).catch((x) =>
+                      setError(String(x)),
+                    )
+                  }
+                />
+              </label>
+            </div>
             <form
               className="panel"
               onSubmit={(e) => {

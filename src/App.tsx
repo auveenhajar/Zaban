@@ -272,13 +272,15 @@ export function App() {
           </button>
         )}
         <div className="sidebar-bottom">
-          <div className="avatar">{account.name[0]}</div>
-          <div>
-            <strong>{account.name}</strong>
-            <small>Local preview</small>
+          <div className="account-row">
+            <div className="avatar">{account.name[0]}</div>
+            <div>
+              <strong>{account.name}</strong>
+              <small>Local preview</small>
+            </div>
           </div>
-          <button aria-label="Sign out" onClick={logout}>
-            <LogOut size={18} />
+          <button className="signout-button" onClick={logout}>
+            <LogOut size={18} /> Sign out
           </button>
         </div>
       </aside>
@@ -308,7 +310,9 @@ export function App() {
             <div className="greeting">
               <div>
                 <p className="eyebrow">YOUR PERSIAN JOURNEY</p>
-                <h1>سلام، {s.prefs.faName || account.name}!</h1>
+                <h1 dir="rtl" lang="fa">
+                  سلام، {s.prefs.faName || account.name}!
+                </h1>
                 <p>Small steps, lasting fluency.</p>
               </div>
               <div className="date-badge">
