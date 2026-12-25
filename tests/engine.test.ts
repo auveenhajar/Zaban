@@ -54,11 +54,22 @@ describe('learning engine', () => {
   it('does not duplicate completed sessions or consume freezes twice', () => {
     let s = fresh();
     s.prefs.timezone = 'UTC';
-    s = complete(s, 'L01', 'a', 5, new Date('2026-12-22T12:00Z'));
-    s = complete(s, 'L02', 'b', 5, new Date('2026-12-25T12:00Z'));
+    s = complete(s, 'L01', 'a', 20, new Date('2026-12-22T12:00Z'));
+    s = complete(s, 'L02', 'b', 20, new Date('2026-12-25T12:00Z'));
     expect(s.freezes).toBe(0);
     expect(streak(s, new Date('2026-12-25T12:00Z'))).toBe(4);
-    expect(complete(s, 'L02', 'b', 5, at)).toBe(s);
+    expect(complete(s, 'L02', 'b', 20, at)).toBe(s);
+  });
+  it('counts a day toward the streak only once the daily goal is met', () => {
+    let s = fresh();
+    s.prefs.timezone = 'UTC';
+    s.prefs.goal = 20;
+    // 10 minutes is below the 20-minute goal, so it does not qualify.
+    s = complete(s, 'L01', 'a', 10, new Date('2026-12-25T12:00Z'));
+    expect(streak(s, new Date('2026-12-25T12:00Z'))).toBe(0);
+    // Reaching the goal qualifies the day.
+    s = complete(s, 'L02', 'b', 12, new Date('2026-12-25T13:00Z'));
+    expect(streak(s, new Date('2026-12-25T13:00Z'))).toBe(1);
   });
   it('checks local date and reminder suppression', () => {
     const p = { ...fresh().prefs, timezone: 'America/Los_Angeles', reminders: true, time: '17:00', goal: 20 };

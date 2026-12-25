@@ -481,21 +481,73 @@ export const readings = [
     translation: 'Today I went to the park with my friend. After walking, we drank tea.',
   },
   {
+    id: 'r1b',
+    title: 'صبح من',
+    en: 'My morning',
+    level: 'Beginner',
+    text: 'هر روز صبح نان و پنیر می‌خورم و بعد به کار می‌روم.',
+    translation: 'Every morning I eat bread and cheese, and then I go to work.',
+  },
+  {
+    id: 'r1c',
+    title: 'گربهٔ خواهرم',
+    en: "My sister's cat",
+    level: 'Beginner',
+    text: 'خواهرم یک گربه دارد. اسم گربه «ملوس» است و خیلی بازیگوش است.',
+    translation: "My sister has a cat. The cat's name is Maloos, and it is very playful.",
+  },
+  {
     id: 'r2',
     title: 'توسعه حمل‌ونقل عمومی',
     en: 'Public transport development',
-    level: 'Intermediate · fictional practice article',
+    level: 'Intermediate',
     text: 'دولت برنامه‌ای برای توسعه حمل‌ونقل عمومی اعلام کرد. هدف این برنامه کاهش ترافیک و بهبود کیفیت زندگی شهروندان است.',
     translation:
       'The government announced a plan to develop public transportation. The goal is to reduce traffic and improve citizens’ quality of life.',
   },
   {
+    id: 'r2b',
+    title: 'کتاب‌خوانی در میان جوانان',
+    en: 'Reading among young people',
+    level: 'Intermediate',
+    text: 'در سال‌های اخیر، کتاب‌خوانی در میان جوانان کمتر شده است. بسیاری ترجیح می‌دهند وقت خود را در شبکه‌های اجتماعی بگذرانند.',
+    translation:
+      'In recent years, reading has decreased among young people. Many prefer to spend their time on social media.',
+  },
+  {
+    id: 'r2c',
+    title: 'سفر با قطار',
+    en: 'Travelling by train',
+    level: 'Intermediate',
+    text: 'سفر با قطار در ایران محبوبیت زیادی دارد، چون هم ارزان‌تر است و هم می‌توان در طول مسیر منظره‌ها را تماشا کرد.',
+    translation:
+      'Travelling by train is very popular in Iran, because it is cheaper and you can watch the scenery along the way.',
+  },
+  {
     id: 'r3',
     title: 'پژوهش و پزشکی',
     en: 'Research and medicine',
-    level: 'Advanced · original practice text',
+    level: 'Advanced',
     text: 'پژوهش علمی نقش مهمی در بهبود درمان بیماران دارد. پزشکان برای تصمیم‌گیری به شواهد علمی نیاز دارند.',
     translation:
       'Scientific research plays an important role in improving patient treatment. Physicians need scientific evidence to make decisions.',
+  },
+  {
+    id: 'r3b',
+    title: 'زبان و فرهنگ',
+    en: 'Language and culture',
+    level: 'Advanced',
+    text: 'زبان، آینهٔ فرهنگ است؛ هر واژه می‌تواند تاریخچه‌ای طولانی و پرمعنا را در خود پنهان داشته باشد.',
+    translation:
+      'Language is the mirror of culture; every word can hide within it a long and meaningful history.',
+  },
+  {
+    id: 'r3c',
+    title: 'تغییرات اقلیمی',
+    en: 'Climate change',
+    level: 'Advanced',
+    text: 'تغییرات اقلیمی نه‌تنها بر محیط زیست، بلکه بر اقتصاد و مهاجرت مردم نیز تأثیر می‌گذارد.',
+    translation:
+      'Climate change affects not only the environment, but also the economy and the migration of people.',
   },
 ];

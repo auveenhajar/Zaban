@@ -191,7 +191,7 @@ export function estimateLookupCents(): number {
 export function buildWordPrompt(en: string) {
   const system =
     'You are a Persian (Farsi) dictionary and language tutor. Respond with strict JSON only. Use correct Persian spelling, including half-spaces (ZWNJ) where required.';
-  const user = `Give the most natural Persian (Farsi) word or short phrase for the English term "${en}". Prefer everyday conversational (Tehrani) usage, and note the standard written form when it differs. Return JSON with: fa (the Persian in Persian script), en (the English term), explanation (one short line that may mention register or usage).`;
+  const user = `Give the most natural Persian (Farsi) word or short phrase for the English term "${en}." Prefer everyday conversational (Tehrani) usage, and note the standard written form when it differs. Return JSON with: fa (the Persian in Persian script), en (the English term), explanation (one short line that may mention register or usage).`;
   const schema = {
     type: 'object',
     additionalProperties: false,

@@ -43,6 +43,7 @@ import {
   record,
   complete,
   streak,
+  qualified,
   due,
   mastery,
   nextLesson,
@@ -341,7 +342,7 @@ export function App() {
                     <div
                       className={
                         'day ' +
-                        (s.activity[d]
+                        (qualified(s, d)
                           ? 'done'
                           : s.frozen.includes(d)
                             ? 'frozen'
@@ -350,7 +351,7 @@ export function App() {
                               : '')
                       }
                     >
-                      {s.activity[d] ? (
+                      {qualified(s, d) ? (
                         <Check size={17} />
                       ) : s.frozen.includes(d) ? (
                         <Snowflake size={15} />
@@ -613,7 +614,9 @@ export function App() {
                         setTranslation(false);
                       }}
                     >
-                      <div className={'reader-art art' + i}>{fa(['داستان', 'اخبار', 'پژوهش'][i])}</div>
+                      <div className={'reader-art art' + (i % 3)}>
+                        {fa(['داستان', 'اخبار', 'پژوهش'][i % 3])}
+                      </div>
                       <div>
                         <strong>{r.en}</strong>
                         <div className="fa" dir="rtl">

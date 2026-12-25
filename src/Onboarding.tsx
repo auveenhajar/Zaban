@@ -16,7 +16,7 @@ const homeScreenArt = (
 const guides: Record<Device, { text: string; art: React.ReactNode }[]> = {
   iPhone: [
     { text: 'Tap Share.', art: <Share size={40} /> },
-    { text: 'Tap "Add to Home Screen".', art: <Plus size={40} /> },
+    { text: 'Tap "Add to Home Screen."', art: <Plus size={40} /> },
     {
       text: 'Tap "Add" in the top right.',
       art: (
@@ -29,7 +29,7 @@ const guides: Record<Device, { text: string; art: React.ReactNode }[]> = {
   ],
   Android: [
     { text: 'Tap the menu (three dots, top right).', art: <Menu size={40} /> },
-    { text: 'Tap "Install app".', art: <Download size={40} /> },
+    { text: 'Tap "Install app."', art: <Download size={40} /> },
     { text: 'Open Zaban from your Home Screen.', art: homeScreenArt },
   ],
 };

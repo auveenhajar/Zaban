@@ -145,6 +145,7 @@ export function record(
     xp: s.xp + (correct ? (assisted ? 2 : 10) : 0),
   };
 }
+export const qualified = (s: State, day: string) => (s.activity[day] || 0) >= s.prefs.goal;
 export function complete(
   s: State,
   lessonId: string,
@@ -156,16 +157,18 @@ export function complete(
   const today = dateKey(now, s.prefs.timezone);
   const frozen = [...s.frozen];
   let freezes = s.freezes;
+  // A freeze protects any past day that did not meet the daily goal (not just empty days).
   const last = Object.keys(s.activity)
-    .filter((d) => d < today)
+    .filter((d) => d < today && (s.activity[d] || 0) >= s.prefs.goal)
     .sort()
     .at(-1);
-  if (last && s.activity[today] === undefined) {
+  if (last) {
     for (let d = shiftDay(last, 1); d < today; d = shiftDay(d, 1)) {
-      if (!s.activity[d] && !frozen.includes(d) && freezes > 0) {
+      if ((s.activity[d] || 0) >= s.prefs.goal || frozen.includes(d)) continue;
+      if (freezes > 0) {
         frozen.push(d);
         freezes--;
-      } else if (!s.activity[d] && !frozen.includes(d)) break;
+      } else break;
     }
   }
   return {
@@ -179,10 +182,11 @@ export function complete(
   };
 }
 export function streak(s: State, now = new Date()) {
+  // A day counts toward the streak only once the daily goal is met (or a freeze covers it).
   let d = dateKey(now, s.prefs.timezone);
-  if (!s.activity[d] && !s.frozen.includes(d)) d = shiftDay(d, -1);
+  if (!qualified(s, d) && !s.frozen.includes(d)) d = shiftDay(d, -1);
   let count = 0;
-  while (s.activity[d] || s.frozen.includes(d)) {
+  while (qualified(s, d) || s.frozen.includes(d)) {
     count++;
     d = shiftDay(d, -1);
   }

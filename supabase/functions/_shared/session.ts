@@ -17,6 +17,7 @@ export type SessionCommand =
     }
   | { action: 'finish'; session_id: string }
   | { action: 'word'; fa: string; en: string }
+  | { action: 'word_remove'; fa: string }
   | { action: 'goal'; minutes: number }
   | { action: 'name'; faName: string }
   | {
@@ -117,6 +118,10 @@ export function mutateSession(s: State, c: SessionCommand, now = new Date()): St
       return s.words.some((w) => w.fa === c.fa.trim())
         ? s
         : { ...s, words: [...s.words, { fa: c.fa.trim(), en: c.en.trim() }] };
+    }
+    case 'word_remove': {
+      if (typeof c.fa !== 'string') throw new SessionError('Invalid vocabulary');
+      return { ...s, words: s.words.filter((w) => w.fa !== c.fa) };
     }
     case 'goal': {
       if (!Number.isInteger(c.minutes) || c.minutes < 5 || c.minutes > 60)

@@ -1322,3 +1322,42 @@ body::before {
     opacity: 0.85;
   }
 }
+.word-en {
+  flex: 1;
+  color: var(--muted);
+}
+.icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #b24938;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0;
+}
+.icon-button:hover {
+  background: #fdeeea;
+  border-color: #e3b7ae;
+}
+.reader-choices {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.reader-choices .secondary {
+  justify-content: flex-start;
+}
+.reader-view {
+  display: grid;
+  gap: 12px;
+}
+.translation {
+  background: #f5f6f1;
+  border-radius: 12px;
+  padding: 16px;
+  color: #33463c;
+}

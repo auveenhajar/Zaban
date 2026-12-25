@@ -33,6 +33,11 @@ standalone`) skips the walkthrough straight to sign-in.
   stops content sitting under the iOS status bar. Inputs are 16px so iOS never auto-zooms. Install page:
   animated demo restored, **one-tap Android install** (`beforeinstallprompt`), Desktop option removed,
   and "choose a different device" is a proper button.
+- **Vocabulary + reading:** Review is now **"Your Words"** with a description, a visible library, and a
+  clean "−" remove button (`word_remove` command); the redundant "Start daily practice" button is gone.
+  **Read Persian** now rotates one text per level each day and reveals English on demand. Punctuation
+  inside quotes corrected across the UI. **Streak now requires meeting the daily goal** (`qualified`
+  helper); freezes cover any non-qualifying day.
 - **Web Push reminders (built + scheduled):** `reminders` Edge Function sends real push notifications
   (`npm:web-push`, VAPID), de-duplicated per device/day/slot, respecting quiet hours and skipping users
   who already practised. `pg_cron` runs it every 5 minutes. In-app setup: Profile → Daily reminders →

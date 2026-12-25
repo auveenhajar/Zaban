@@ -113,7 +113,18 @@ Deno.serve(async (req) => {
     const action = body.action;
     if (
       action === 'me' ||
-      ['start', 'answer', 'finish', 'word', 'goal', 'name', 'reminders', 'flag', 'freeze'].includes(action)
+      [
+        'start',
+        'answer',
+        'finish',
+        'word',
+        'word_remove',
+        'goal',
+        'name',
+        'reminders',
+        'flag',
+        'freeze',
+      ].includes(action)
     ) {
       let { data: row, error } = await admin
         .from('learner_state')

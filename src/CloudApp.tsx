@@ -86,7 +86,9 @@ export function CloudApp() {
     [inviteName, setInviteName] = useState(''),
     [inviteEmail, setInviteEmail] = useState(''),
     [inviteLink, setInviteLink] = useState(''),
-    [people, setPeople] = useState<CloudProfile[]>([]);
+    [people, setPeople] = useState<CloudProfile[]>([]),
+    [reading, setReading] = useState(''),
+    [revealed, setRevealed] = useState(false);
   const userId = useRef<string | null>(null);
   const [passwordSetup, setPasswordSetup] = useState(
     () =>
@@ -410,6 +412,13 @@ export function CloudApp() {
     profile = cloud.profile,
     today = dateKey(new Date(), s.prefs.timezone),
     minutes = s.activity[today] || 0;
+  // A different short text per level each day.
+  const dayIndex = Math.floor(Date.now() / 86400000);
+  const todaysReading = (level: string) => {
+    const list = readings.filter((r) => r.level === level);
+    return list[dayIndex % list.length];
+  };
+  const selected = readings.find((r) => r.id === reading);
   if (runner)
     return (
       <>
@@ -565,10 +574,11 @@ export function CloudApp() {
         )}
         {tab === 'Review' && (
           <>
-            <h1>Your words</h1>
+            <h1>Your Words</h1>
             <p>
-              Type an English word and Zaban writes the Persian flashcard for you. Everything you add here
-              joins your daily practice automatically — no separate review needed.
+              Forgot a word in conversation recently? Type it in English and Zaban creates the Persian
+              flashcard for you. It joins today's practice and comes back through spaced repetition until it
+              sticks.
             </p>
             <form
               className="inline-form"
@@ -582,7 +592,7 @@ export function CloudApp() {
                   .then((r) => {
                     const w = (r as CloudState & { word?: { fa: string } }).word;
                     setMeaning('');
-                    setError(w ? 'Added ' + w.fa + ' to your words.' : 'Word added.');
+                    setError(w ? 'Added "' + w.fa + '" to your words.' : 'Word added.');
                   })
                   .catch((x) => setError(String(x)))
                   .finally(() => setBusy(false));
@@ -597,34 +607,69 @@ export function CloudApp() {
                 {busy ? 'Adding…' : 'Add with AI'}
               </button>
             </form>
+            <h2>Your library</h2>
             {s.words.length ? (
               s.words.map((w) => (
                 <div className="word-row" key={w.fa}>
-                  <span>{fa(w.fa)}</span>
-                  <span>{w.en}</span>
+                  {fa(w.fa)}
+                  <span className="word-en">{w.en}</span>
+                  <button
+                    className="icon-button"
+                    aria-label={'Remove ' + w.en}
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError('');
+                      void command({ action: 'word_remove', fa: w.fa })
+                        .then(() => setError('Removed "' + w.en + '."'))
+                        .catch((x) => setError(String(x)))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    −
+                  </button>
                 </div>
               ))
             ) : (
-              <p className="muted">No saved words yet.</p>
+              <p className="muted">No words yet. Add one above.</p>
             )}
-            <Button onClick={startPractice}>Start daily practice</Button>
           </>
         )}
         {tab === 'Explore' && (
           <>
             <h1>Read Persian</h1>
-            {readings.map((r) => (
-              <details className="panel" key={r.id}>
-                <summary>
-                  {r.en} · {r.level}
-                </summary>
+            <p className="muted">A short text for each level, refreshed every day.</p>
+            {!selected ? (
+              <div className="reader-choices">
+                {['Beginner', 'Intermediate', 'Advanced'].map((lvl) => (
+                  <Button
+                    key={lvl}
+                    secondary
+                    onClick={() => {
+                      setReading(todaysReading(lvl).id);
+                      setRevealed(false);
+                    }}
+                  >
+                    Read {lvl} Text
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <div className="panel reader-view">
+                <button className="text-button" onClick={() => setReading('')}>
+                  <ArrowLeft size={16} /> Back
+                </button>
+                <h2>{selected.en}</h2>
                 <p className="reading-text" dir="rtl" lang="fa">
-                  {r.text}
+                  {selected.text}
                 </p>
-                <p>{r.translation}</p>
-              </details>
-            ))}
-            <p className="muted">Full interactive reader and AI lookup are pending cloud integration.</p>
+                {revealed ? (
+                  <p className="translation">{selected.translation}</p>
+                ) : (
+                  <Button onClick={() => setRevealed(true)}>Show English</Button>
+                )}
+              </div>
+            )}
           </>
         )}
         {tab === 'Profile' && (
