@@ -88,7 +88,9 @@ export function CloudApp() {
     [inviteLink, setInviteLink] = useState(''),
     [people, setPeople] = useState<CloudProfile[]>([]),
     [reading, setReading] = useState(''),
-    [revealed, setRevealed] = useState(false);
+    [revealed, setRevealed] = useState(false),
+    [adding, setAdding] = useState(false),
+    [removing, setRemoving] = useState('');
   const userId = useRef<string | null>(null);
   const [passwordSetup, setPasswordSetup] = useState(
     () =>
@@ -586,16 +588,12 @@ export function CloudApp() {
                 e.preventDefault();
                 const en = meaning.trim();
                 if (!en) return;
-                setBusy(true);
+                setAdding(true);
                 setError('');
                 void command({ action: 'lookup', en })
-                  .then((r) => {
-                    const w = (r as CloudState & { word?: { fa: string } }).word;
-                    setMeaning('');
-                    setError(w ? 'Added "' + w.fa + '" to your words.' : 'Word added.');
-                  })
+                  .then(() => setMeaning(''))
                   .catch((x) => setError(String(x)))
-                  .finally(() => setBusy(false));
+                  .finally(() => setAdding(false));
               }}
             >
               <input
@@ -603,27 +601,26 @@ export function CloudApp() {
                 value={meaning}
                 onChange={(e) => setMeaning(e.target.value)}
               />
-              <button className="primary" disabled={busy || !meaning.trim()}>
-                {busy ? 'Adding…' : 'Add with AI'}
+              <button className="primary" disabled={adding || !meaning.trim()}>
+                {adding ? 'Adding…' : 'Add with AI'}
               </button>
             </form>
             <h2>Your library</h2>
             {s.words.length ? (
               s.words.map((w) => (
                 <div className="word-row" key={w.fa}>
-                  {fa(w.fa)}
                   <span className="word-en">{w.en}</span>
+                  {fa(w.fa)}
                   <button
                     className="icon-button"
                     aria-label={'Remove ' + w.en}
-                    disabled={busy}
+                    disabled={removing === w.fa}
                     onClick={() => {
-                      setBusy(true);
+                      setRemoving(w.fa);
                       setError('');
                       void command({ action: 'word_remove', fa: w.fa })
-                        .then(() => setError('Removed "' + w.en + '."'))
                         .catch((x) => setError(String(x)))
-                        .finally(() => setBusy(false));
+                        .finally(() => setRemoving(''));
                     }}
                   >
                     −

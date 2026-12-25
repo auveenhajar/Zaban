@@ -1324,7 +1324,8 @@ body::before {
 }
 .word-en {
   flex: 1;
-  color: var(--muted);
+  color: var(--ink);
+  font-weight: 600;
 }
 .icon-button {
   width: 32px;
