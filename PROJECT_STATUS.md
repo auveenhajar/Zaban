@@ -15,6 +15,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   account name); beta/cloud/pilot wording removed from the UI.
 - **New session command:** `name` (sets `prefs.faName`) added to `session.ts` and the `zaban-api` action list.
 - **Docs:** `README.md` rewritten to be professional and inviting; this file and `AGENTS.md` updated.
+- **Content top-up fixes:** generated content now appears in the _same_ session (the `generate` action
+  rebuilds an unstarted `pendingSession`); the planner tops up proactively, keeping roughly two sessions
+  of unseen material in reserve (`generationNeeded` = unseen `< max(limit*2, 12)`).
 
 ---
 

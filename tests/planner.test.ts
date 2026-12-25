@@ -76,6 +76,24 @@ describe('one-button adaptive learning', () => {
     expect(Object.values(p.reasons || {})).toContain('maintenance');
     expect(new Set(p.exercises.map(reviewKey)).size).toBe(p.exercises.length);
   });
+  it('asks for new content proactively, keeping a reserve of unseen material', () => {
+    const attempt = (e: Exercise, i: number) => ({
+      id: String(i),
+      exerciseId: e.id,
+      skill: e.skill,
+      concept: e.concept,
+      correct: true,
+      assisted: false,
+      response: e.answers[0] || '',
+      at: at.toISOString(),
+    });
+    const plenty = enrolled();
+    plenty.attempts = ex.slice(0, 50).map(attempt);
+    expect(planDaily(plenty, at).generationNeeded).toBe(false);
+    const nearlyDone = enrolled();
+    nearlyDone.attempts = ex.slice(0, ex.length - 5).map(attempt);
+    expect(planDaily(nearlyDone, at).generationNeeded).toBe(true);
+  });
   it('resumes the exact session and cursor after interruption', () => {
     const s = enrolled();
     const plan = beginPlan(planDaily(s, at), 'session', '2026-12-25');

@@ -2,7 +2,7 @@
 // OPENAI_API_KEY + ZABAN_TEXT_MODEL secrets are set and a budget is reserved; it fails closed.
 // Deploy only after validation of hosted Auth and redirect settings.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
-import { fresh, reviewKey, type State } from '../_shared/engine.ts';
+import { fresh, reviewKey, dateKey, type State } from '../_shared/engine.ts';
 import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
 import {
   buildPrompt,
@@ -12,6 +12,7 @@ import {
   parseGenerated,
   type GenerationSpec,
 } from '../_shared/generate.ts';
+import { beginPlan, planDaily } from '../_shared/planner.ts';
 const url = Deno.env.get('SUPABASE_URL')!;
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const origin = Deno.env.get('ZABAN_APP_ORIGIN') || 'https://auveenhajar.github.io';
@@ -180,12 +181,27 @@ Deno.serve(async (req) => {
           ...(state.generated ?? []).map(reviewKey),
         ];
         const exercises = parseGenerated(spec, raw, existing);
-        const next = mergeGenerated(state, exercises);
-        if (next === state)
+        const merged = mergeGenerated(state, exercises);
+        if (merged === state)
           return json({ profile, ai: aiInfo(profile), state, revision: row.revision, generated: 0 });
+        // Rebuild an unstarted session so freshly generated material appears immediately instead of
+        // waiting for the next session. A session that has already progressed is left untouched.
+        let result = merged;
+        const pending = merged.pendingSession;
+        if (pending && pending.sessionId && (pending.cursor ?? 0) === 0) {
+          const day = pending.createdDay ?? dateKey(new Date(), merged.prefs.timezone);
+          result = {
+            ...merged,
+            pendingSession: beginPlan(
+              planDaily({ ...merged, pendingSession: undefined }),
+              pending.sessionId,
+              day,
+            ),
+          };
+        }
         const { data: saved, error: writeError } = await admin
           .from('learner_state')
-          .update({ state: next, revision: row.revision + 1, updated_at: new Date().toISOString() })
+          .update({ state: result, revision: row.revision + 1, updated_at: new Date().toISOString() })
           .eq('user_id', user.id)
           .eq('revision', row.revision)
           .select('state,revision')
