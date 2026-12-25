@@ -37,13 +37,12 @@ const aiInfo = (profile: { monthly_limit_cents: number }) => ({
 });
 // Web Push: the public key is shared with the client so learners can subscribe in-app.
 const pushInfo = { publicKey: Deno.env.get('VAPID_PUBLIC_KEY') ?? null };
-async function callOpenAiJson(
+async function openAiRequest(
   key: string,
   model: string,
   system: string,
   user: string,
-  schema: unknown,
-  temperature = 0.7,
+  responseFormat: unknown,
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -58,17 +57,36 @@ async function callOpenAiJson(
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        response_format: { type: 'json_schema', json_schema: { name: 'zaban', strict: true, schema } },
-        temperature,
+        response_format: responseFormat,
       }),
     });
-    if (!res.ok) throw new Error('provider status ' + res.status);
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      console.error('zaban ai error', res.status, detail);
+      const err = new Error('AI provider error ' + res.status + (detail ? ': ' + detail : ''));
+      (err as { status?: number }).status = res.status;
+      throw err;
+    }
     const data = await res.json();
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') throw new Error('empty completion');
+    if (typeof content !== 'string') throw new Error('The AI returned an empty response.');
     return JSON.parse(content);
   } finally {
     clearTimeout(timer);
+  }
+}
+// Note: no temperature is sent — reasoning models reject non-default values.
+async function callOpenAiJson(key: string, model: string, system: string, user: string, schema: unknown) {
+  try {
+    return await openAiRequest(key, model, system, user, {
+      type: 'json_schema',
+      json_schema: { name: 'zaban', strict: true, schema },
+    });
+  } catch (e) {
+    // Some models do not accept json_schema; retry once in plain JSON mode.
+    if ((e as { status?: number }).status === 400)
+      return await openAiRequest(key, model, system, user, { type: 'json_object' });
+    throw e;
   }
 }
 Deno.serve(async (req) => {
@@ -256,9 +274,9 @@ Deno.serve(async (req) => {
           revision: saved.revision,
           generated: exercises.length,
         });
-      } catch {
+      } catch (e) {
         await admin.from('ai_usage').delete().eq('id', reservation);
-        return json({ error: 'Content generation failed' }, 503);
+        return json({ error: e instanceof Error ? e.message : 'Content generation failed' }, 503);
       }
     }
     if (action === 'lookup') {
@@ -316,9 +334,9 @@ Deno.serve(async (req) => {
           revision: saved.revision,
           word: parsed,
         });
-      } catch {
+      } catch (e) {
         await admin.from('ai_usage').delete().eq('id', reservation);
-        return json({ error: 'Could not look up that word' }, 503);
+        return json({ error: e instanceof Error ? e.message : 'Could not look up that word' }, 503);
       }
     }
     if (action === 'push_subscribe') {

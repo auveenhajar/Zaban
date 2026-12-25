@@ -1361,3 +1361,23 @@ body::before {
   padding: 16px;
   color: #33463c;
 }
+main > h1 {
+  margin-bottom: 12px;
+}
+main > p {
+  color: var(--muted);
+  margin: 0 0 22px;
+}
+main > h2 {
+  margin: 26px 0 12px;
+}
+.inline-form.stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+.inline-form.stack input,
+.inline-form.stack .primary {
+  width: 100%;
+}

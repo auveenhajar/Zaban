@@ -581,7 +581,7 @@ export function CloudApp() {
               sticks.
             </p>
             <form
-              className="inline-form"
+              className="inline-form stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 const en = meaning.trim();
@@ -599,7 +599,7 @@ export function CloudApp() {
               }}
             >
               <input
-                placeholder="Type an English word or phrase"
+                placeholder="English word"
                 value={meaning}
                 onChange={(e) => setMeaning(e.target.value)}
               />
