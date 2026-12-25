@@ -1245,22 +1245,24 @@ body::before {
 }
 .steps {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 4px 0;
   padding: 0;
   list-style: none;
 }
 .steps li {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 14px;
   padding: 14px;
-  font-weight: 600;
 }
-.steps li span {
+.step-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 700;
+}
+.step-num {
   flex: 0 0 26px;
   height: 26px;
   border-radius: 50%;
@@ -1270,4 +1272,53 @@ body::before {
   place-items: center;
   font-weight: 800;
   font-size: 0.85rem;
+}
+.step-art {
+  margin-top: 12px;
+  height: 104px;
+  border-radius: 12px;
+  background: #f5f6f1;
+  display: grid;
+  place-items: center;
+  color: #2b684b;
+}
+.step-art > svg {
+  animation: bob 1.8s ease-in-out infinite;
+}
+.mock-bar {
+  width: 78%;
+  height: 46px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 10px;
+}
+.mock-bar span {
+  background: #174d3b;
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-weight: 700;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.mock-app .logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: #174d3b;
+  color: #e0ecb2;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 26px;
+  animation: bob 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    transform: scale(1.08);
+    opacity: 0.85;
+  }
 }

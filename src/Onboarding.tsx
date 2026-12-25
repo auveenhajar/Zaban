@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Download, Menu, Share, Smartphone } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Download, Menu, Plus, Share, Smartphone } from 'lucide-react';
 import { accounts, redeem, type Account } from './local';
 import { cloudEnabled } from './cloud';
 import { Button } from './ui';
@@ -7,51 +7,32 @@ import { Button } from './ui';
 type Device = 'iPhone' | 'Android';
 type InstallPrompt = { prompt: () => Promise<void>; userChoice: Promise<unknown> };
 
-const installGuides: Record<Device, string[]> = {
+const homeScreenArt = (
+  <div className="mock-app">
+    <span className="logo">Z</span>
+  </div>
+);
+
+const guides: Record<Device, { text: string; art: React.ReactNode }[]> = {
   iPhone: [
-    'Tap Share.',
-    'Tap "Add to Home Screen".',
-    'Tap "Add" in the top right.',
-    'Open Zaban from your Home Screen.',
+    { text: 'Tap Share.', art: <Share size={40} /> },
+    { text: 'Tap "Add to Home Screen".', art: <Plus size={40} /> },
+    {
+      text: 'Tap "Add" in the top right.',
+      art: (
+        <div className="mock-bar">
+          <span>Add</span>
+        </div>
+      ),
+    },
+    { text: 'Open Zaban from your Home Screen.', art: homeScreenArt },
   ],
   Android: [
-    'Tap the menu (three dots, top right).',
-    'Tap "Install app".',
-    'Open Zaban from your Home Screen.',
+    { text: 'Tap the menu (three dots, top right).', art: <Menu size={40} /> },
+    { text: 'Tap "Install app".', art: <Download size={40} /> },
+    { text: 'Open Zaban from your Home Screen.', art: homeScreenArt },
   ],
 };
-
-function InstallAnimation({ device }: { device: Device }) {
-  const [i, setI] = useState(0);
-  const items =
-    device === 'iPhone'
-      ? [
-          { icon: <Share size={48} />, label: 'Tap Share' },
-          { icon: <Download size={48} />, label: 'Add to Home Screen' },
-          { icon: <Check size={48} />, label: 'Open Zaban' },
-        ]
-      : [
-          { icon: <Menu size={48} />, label: 'Open the menu' },
-          { icon: <Download size={48} />, label: 'Install app' },
-          { icon: <Check size={48} />, label: 'Open Zaban' },
-        ];
-  useEffect(() => {
-    const timer = setInterval(() => setI((x) => (x + 1) % items.length), 2200);
-    return () => clearInterval(timer);
-  }, [items.length]);
-  return (
-    <div className="phone-demo">
-      <div className="phone-bar" />
-      <div className="animated-control">{items[i].icon}</div>
-      <strong>{items[i].label}</strong>
-      <div className="dots">
-        {items.map((_, k) => (
-          <i key={k} className={k === i ? 'selected' : ''} />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export function Setup({ storageKey }: { storageKey: string }) {
   const [device, setDevice] = useState<Device | ''>('');
@@ -104,16 +85,18 @@ export function Setup({ storageKey }: { storageKey: string }) {
           </>
         ) : (
           <>
-            <InstallAnimation device={device} />
             <h3>Add Zaban to your Home Screen</h3>
             {device === 'Android' && installPrompt ? (
               <Button onClick={() => void installNow()}>Install Zaban now</Button>
             ) : (
               <ol className="steps">
-                {installGuides[device].map((s, i) => (
+                {guides[device].map((s, i) => (
                   <li key={i}>
-                    <span>{i + 1}</span>
-                    {s}
+                    <div className="step-head">
+                      <span className="step-num">{i + 1}</span>
+                      <strong>{s.text}</strong>
+                    </div>
+                    <div className="step-art">{s.art}</div>
                   </li>
                 ))}
               </ol>
