@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ChevronRight, Monitor, Smartphone } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Check, ChevronRight, Download, Menu, Share, Smartphone } from 'lucide-react';
 import { accounts, redeem, type Account } from './local';
 import { cloudEnabled } from './cloud';
-const installGuides: Record<string, string[]> = {
+import { Button } from './ui';
+
+type Device = 'iPhone' | 'Android';
+type InstallPrompt = { prompt: () => Promise<void>; userChoice: Promise<unknown> };
+
+const installGuides: Record<Device, string[]> = {
   iPhone: [
     'Open this page in Safari.',
     'Tap the Share icon (the square with an arrow pointing up).',
@@ -17,15 +22,57 @@ const installGuides: Record<string, string[]> = {
     'Tap "Install".',
     'Open Zaban from your Home Screen — the sign-in page appears.',
   ],
-  Desktop: [
-    'Use a current browser (Chrome, Edge, or Safari).',
-    'Look for the install icon in the address bar and click it.',
-    'Click "Install".',
-    'Open Zaban from your applications — the sign-in page appears.',
-  ],
 };
+
+function InstallAnimation({ device }: { device: Device }) {
+  const [i, setI] = useState(0);
+  const items =
+    device === 'iPhone'
+      ? [
+          { icon: <Share size={48} />, label: 'Tap Share' },
+          { icon: <Download size={48} />, label: 'Add to Home Screen' },
+          { icon: <Check size={48} />, label: 'Open Zaban' },
+        ]
+      : [
+          { icon: <Menu size={48} />, label: 'Open the menu' },
+          { icon: <Download size={48} />, label: 'Install app' },
+          { icon: <Check size={48} />, label: 'Open Zaban' },
+        ];
+  useEffect(() => {
+    const timer = setInterval(() => setI((x) => (x + 1) % items.length), 2200);
+    return () => clearInterval(timer);
+  }, [items.length]);
+  return (
+    <div className="phone-demo">
+      <div className="phone-bar" />
+      <div className="animated-control">{items[i].icon}</div>
+      <strong>{items[i].label}</strong>
+      <div className="dots">
+        {items.map((_, k) => (
+          <i key={k} className={k === i ? 'selected' : ''} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Setup({ storageKey }: { storageKey: string }) {
-  const [device, setDevice] = useState('');
+  const [device, setDevice] = useState<Device | ''>('');
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as InstallPrompt);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+  async function installNow() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => {});
+    setInstallPrompt(null);
+  }
   return (
     <div className="setup">
       <div className="brand">
@@ -41,7 +88,7 @@ export function Setup({ storageKey }: { storageKey: string }) {
           <>
             <h3>Which device are you using?</h3>
             <div className="device-grid">
-              {['iPhone', 'Android', 'Desktop'].map((x) => (
+              {(['iPhone', 'Android'] as Device[]).map((x) => (
                 <button
                   key={x}
                   onClick={() => {
@@ -51,7 +98,7 @@ export function Setup({ storageKey }: { storageKey: string }) {
                     } catch {}
                   }}
                 >
-                  {x === 'Desktop' ? <Monitor /> : <Smartphone />}
+                  <Smartphone />
                   {x}
                   <ChevronRight size={17} />
                 </button>
@@ -60,7 +107,11 @@ export function Setup({ storageKey }: { storageKey: string }) {
           </>
         ) : (
           <>
-            <h3>{device === 'Desktop' ? 'Add Zaban to your computer' : 'Add Zaban to your Home Screen'}</h3>
+            <InstallAnimation device={device} />
+            <h3>Add Zaban to your Home Screen</h3>
+            {device === 'Android' && installPrompt && (
+              <Button onClick={() => void installNow()}>Install Zaban now</Button>
+            )}
             <ol className="steps">
               {installGuides[device].map((s, i) => (
                 <li key={i}>
@@ -69,9 +120,9 @@ export function Setup({ storageKey }: { storageKey: string }) {
                 </li>
               ))}
             </ol>
-            <button className="text-button" onClick={() => setDevice('')}>
+            <Button secondary onClick={() => setDevice('')}>
               <ArrowLeft size={16} /> Choose a different device
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -82,6 +133,7 @@ export function Setup({ storageKey }: { storageKey: string }) {
     </div>
   );
 }
+
 export function Login({ onLogin }: { onLogin: (a: Account) => void }) {
   const [code, setCode] = useState(new URLSearchParams(location.search).get('invite') || '');
   const [err, setErr] = useState('');

@@ -28,6 +28,11 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   next/back/skip/continue), the landing copy starts at the top (no more bottom-anchored layout), the
   forced line break and "WELCOME TO ZABAN" eyebrow are gone, and an installed app (`display-mode:
 standalone`) skips the walkthrough straight to sign-in.
+- **Home + mobile polish:** RTL right-aligned greeting (sub-text removed), a dedicated **streak bar**,
+  the daily card is just `x / y min` (no recall line), the footer note is gone, and safe-area padding
+  stops content sitting under the iOS status bar. Inputs are 16px so iOS never auto-zooms. Install page:
+  animated demo restored, **one-tap Android install** (`beforeinstallprompt`), Desktop option removed,
+  and "choose a different device" is a proper button.
 - **Web Push reminders (built + scheduled):** `reminders` Edge Function sends real push notifications
   (`npm:web-push`, VAPID), de-duplicated per device/day/slot, respecting quiet hours and skipping users
   who already practised. `pg_cron` runs it every 5 minutes. In-app setup: Profile → Daily reminders →

@@ -514,12 +514,20 @@ export function CloudApp() {
         {tab === 'Home' && (
           <>
             <div className="greeting">
-              <div>
+              <div className="greeting-text">
                 <h1 dir="rtl" lang="fa">
                   سلام، {s.prefs.faName || profile.name}!
                 </h1>
-                <p>Your personalized Persian</p>
               </div>
+            </div>
+            <div className="streak-bar">
+              <Flame color="#c87132" />
+              <strong>
+                {streak(s)} day{streak(s) === 1 ? '' : 's'} in a row
+              </strong>
+              <span>
+                {s.freezes} freezes · {s.gems} gems
+              </span>
             </div>
             <section className="daily">
               <div>
@@ -531,7 +539,6 @@ export function CloudApp() {
                   <i style={{ width: Math.min(100, (minutes / s.prefs.goal) * 100) + '%' }} />
                 </div>
               </div>
-              <div>{due(s).length} recall items due. Reviews appear automatically.</div>
             </section>
             <div className="hero">
               <div className="hero-content">
@@ -905,9 +912,7 @@ export function CloudApp() {
             ))}
           </>
         )}
-        <footer>
-          <span>Zaban · زبان</span>
-        </footer>
+        <footer />
       </main>
       <div className="bottom-nav">
         {nav

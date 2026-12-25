@@ -1193,6 +1193,41 @@ form:not(.inline-form) {
 .signout-button:hover {
   background: #f0f3ec;
 }
+.greeting-text {
+  flex: 1;
+  text-align: right;
+}
+.daily > :only-child {
+  grid-column: 1 / -1;
+}
+.streak-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 17px;
+  margin: 0 0 18px;
+}
+.streak-bar span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+/* Keep inputs at >=16px so iOS never auto-zooms when a field is focused. */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+/* Keep content out from under the iOS status bar (fixes the blurred top strip). */
+main {
+  padding-top: env(safe-area-inset-top);
+}
+.setup {
+  padding-top: calc(30px + env(safe-area-inset-top));
+}
 .steps {
   display: grid;
   gap: 10px;

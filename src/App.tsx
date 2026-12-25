@@ -1035,10 +1035,7 @@ export function App() {
             </div>
           </>
         )}
-        <footer>
-          <span>Zaban · زبان</span>
-          <span className="preview-label">Local development preview</span>
-        </footer>
+        <footer />
       </main>
       <div className="bottom-nav">
         {nav.map(([n, I]) => (
