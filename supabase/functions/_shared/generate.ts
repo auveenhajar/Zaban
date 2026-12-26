@@ -2,8 +2,8 @@
 // safe to bundle in the browser and to copy into the Deno Edge shared modules.
 // The server (zaban-api) builds a request from these helpers, calls the model, and
 // feeds the raw response back through parseGenerated before storing anything.
-import { type Exercise, type Modality } from './content.ts';
-import { modalities, reviewKey, type State } from './engine.ts';
+import { readingLevels, type DailyReadings, type Exercise, type Modality } from './content.ts';
+import { modalities, normalize, reviewKey, type State } from './engine.ts';
 import { preferredLevelForSkill, skillEstimate } from './planner.ts';
 
 export type GenerationSpec = {
@@ -209,4 +209,46 @@ export function parseWordLookup(raw: unknown): WordLookup | null {
     explanation = text(o.explanation, 240);
   if (!fa || !en || !explanation) return null;
   return { fa, en, explanation };
+}
+
+export function buildDailyReadingPrompt(day: string, previous: DailyReadings) {
+  const passage = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['text', 'translation'],
+    properties: { text: { type: 'string' }, translation: { type: 'string' } },
+  };
+  return {
+    system:
+      'Write original readings for Persian learners. Use natural standard written Persian with correct Persian letters and half-spaces. Use fictional scenarios or timeless topics, never invented news. Supply a faithful English translation for each passage.',
+    user: `Write a new passage for each level for ${day}: Beginner uses two very short, concrete sentences about everyday life; Intermediate uses two or three connected sentences with common vocabulary; Advanced uses a short, nuanced paragraph with richer vocabulary. Use three different topics. Avoid yesterday's topics and wording: ${JSON.stringify(readingLevels.map((level) => previous[level].text))}`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: [...readingLevels],
+      properties: Object.fromEntries(readingLevels.map((level) => [level, passage])),
+    },
+  };
+}
+
+export function parseDailyReadings(raw: unknown, previous?: DailyReadings): DailyReadings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const passages = raw as Record<string, unknown>;
+  const readingKey = (text: string) => normalize(text).replace(/[^\p{L}\p{N}]/gu, '');
+  const seen = new Set(previous ? readingLevels.map((level) => readingKey(previous[level].text)) : []);
+  const parsed = {} as DailyReadings;
+  for (const level of readingLevels) {
+    const value = passages[level];
+    if (!value || typeof value !== 'object') return null;
+    const item = value as Record<string, unknown>;
+    const persian = text(item.text, 800);
+    const translation = text(item.translation, 1000);
+    if (!persian || !translation || !/\p{Script=Arabic}/u.test(persian) || !/[a-z]/i.test(translation))
+      return null;
+    const key = readingKey(persian);
+    if (seen.has(key)) return null;
+    seen.add(key);
+    parsed[level] = { text: persian, translation };
+  }
+  return parsed;
 }

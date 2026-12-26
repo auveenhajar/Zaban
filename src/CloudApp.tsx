@@ -14,6 +14,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   Plus,
   Volume2,
@@ -37,7 +38,7 @@ import {
   X,
   Play,
 } from 'lucide-react';
-import { lessons, levels, vocab, readings, type Exercise, type Lesson, type Modality } from './content';
+import { readingForDay, readingLevels, type DailyReadings } from './content';
 import {
   fresh,
   record,
@@ -71,6 +72,19 @@ import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
 import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled, formatTime12 } from './ui';
+
+function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="profile-section">
+      <summary>
+        {title}
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <div className="profile-section-body">{children}</div>
+    </details>
+  );
+}
+
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -90,7 +104,11 @@ export function CloudApp() {
     [inviteLink, setInviteLink] = useState(''),
     [people, setPeople] = useState<CloudProfile[]>([]),
     [openLevel, setOpenLevel] = useState(''),
-    [revealedByLevel, setRevealedByLevel] = useState<Record<string, boolean>>({}),
+    [revealedByLevel, setRevealedByLevel] = useState<Record<string, string>>({}),
+    [readerNow, setReaderNow] = useState(() => new Date()),
+    [dailyReadings, setDailyReadings] = useState<{ day: string; readings: DailyReadings | null } | null>(
+      null,
+    ),
     [readLog, setReadLog] = useState<{ day: string; levels: string[] }>(() => {
       try {
         const v = JSON.parse(localStorage.getItem('zaban-read') || '');
@@ -166,6 +184,19 @@ export function CloudApp() {
     if (next.profile.id !== userId.current) throw new Error('Session changed. Sign in again.');
     setCloud(next);
     return next;
+  }
+  async function saveProfilePreference(
+    body: { action: 'goal'; minutes: number } | { action: 'name'; faName: string },
+  ) {
+    setBusy(true);
+    setError('');
+    try {
+      await command(body);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
   async function refresh() {
     setBusy(true);
@@ -319,6 +350,32 @@ export function CloudApp() {
   useEffect(() => {
     if (tab === 'Admin' && cloud?.profile.role === 'admin') void loadPeople();
   }, [tab, cloud?.profile.id]);
+  const readingDay = cloud ? dateKey(readerNow, cloud.state.prefs.timezone) : '';
+  useEffect(() => {
+    if (tab !== 'Explore') return;
+    const updateDay = () => setReaderNow(new Date());
+    updateDay();
+    const interval = window.setInterval(updateDay, 30_000);
+    document.addEventListener('visibilitychange', updateDay);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', updateDay);
+    };
+  }, [tab]);
+  useEffect(() => {
+    if (tab !== 'Explore' || !readingDay) return;
+    let active = true;
+    void cloudCall<{ day: string; readings: DailyReadings | null }>({ action: 'daily_readings' })
+      .then((result) => {
+        if (active && result.day === readingDay) setDailyReadings(result);
+      })
+      .catch(() => {
+        // Built-in readings stay available if the network or generation is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, readingDay, cloud?.profile.id]);
   if (!supabase)
     return (
       <div className="setup">
@@ -455,19 +512,9 @@ export function CloudApp() {
     profile = cloud.profile,
     today = dateKey(new Date(), s.prefs.timezone),
     minutes = s.activity[today] || 0;
-  // A different short text per level each day.
-  const dayIndex = Math.floor(Date.now() / 86400000);
-  const now = new Date();
-  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate(),
-  ).padStart(2, '0')}`;
-  const readToday = readLog.day === todayLocal ? readLog.levels : [];
-  const todaysReading = (level: string) => {
-    const list = readings.filter((r) => r.level === level);
-    return list[dayIndex % list.length];
-  };
+  const readToday = readLog.day === readingDay ? readLog.levels : [];
   const markRead = (level: string) => {
-    const next = { day: todayLocal, levels: [...new Set([...readToday, level])] };
+    const next = { day: readingDay, levels: [...new Set([...readToday, level])] };
     setReadLog(next);
     try {
       localStorage.setItem('zaban-read', JSON.stringify(next));
@@ -689,29 +736,37 @@ export function CloudApp() {
           <>
             <h1>Read Persian</h1>
             <p className="muted">A short text for each level, refreshed every day.</p>
-            <div className="reader-list">
-              {['Beginner', 'Intermediate', 'Advanced'].map((lvl) => {
-                const r = todaysReading(lvl);
+            <div className="daily-reader">
+              {readingLevels.map((lvl) => {
+                const r =
+                  (dailyReadings?.day === readingDay && dailyReadings.readings?.[lvl]) ||
+                  readingForDay(lvl, readingDay);
+                const passageKey = `${readingDay}:${r.text}`;
                 const open = openLevel === lvl;
                 const done = readToday.includes(lvl);
                 return (
                   <div className={`reader-item ${open ? 'open' : ''}`} key={lvl}>
-                    <button className="reader-head" onClick={() => setOpenLevel(open ? '' : lvl)}>
+                    <button
+                      className="reader-head"
+                      aria-expanded={open}
+                      aria-controls={`reading-${lvl}`}
+                      onClick={() => setOpenLevel(open ? '' : lvl)}
+                    >
                       <span>{lvl}</span>
                       {done && <Check size={18} className="reader-done" />}
                       <ChevronRight size={18} className={open ? 'rot' : ''} />
                     </button>
                     {open && (
-                      <div className="reader-body">
+                      <div className="reader-body" id={`reading-${lvl}`}>
                         <p className="reading-text" dir="rtl" lang="fa">
                           {r.text}
                         </p>
-                        {revealedByLevel[lvl] ? (
+                        {revealedByLevel[lvl] === passageKey ? (
                           <p className="translation">{r.translation}</p>
                         ) : (
                           <Button
                             onClick={() => {
-                              setRevealedByLevel((x) => ({ ...x, [lvl]: true }));
+                              setRevealedByLevel((x) => ({ ...x, [lvl]: passageKey }));
                               markRead(lvl);
                             }}
                           >
@@ -728,79 +783,94 @@ export function CloudApp() {
         )}
         {tab === 'Profile' && (
           <>
-            <h1>Your profile</h1>
-            <div className="panel">
-              <p>
-                {profile.name} · {s.xp} XP
-              </p>
-              <p>Learning progress is stored under your own account.</p>
+            <h1>Your Profile</h1>
+            <div className="panel profile-identity">
+              <h2>{profile.name}</h2>
+              <p>{s.xp.toLocaleString()} XP</p>
             </div>
-            <div className="panel">
-              {modalities.map((k) => (
-                <div key={k} className="skill">
-                  <div>
-                    {label[k]}
-                    <span>
-                      {mastery(s, k) === null
-                        ? s.selfReported?.[k] !== undefined
-                          ? 'Self-rated ' + s.selfReported[k] + '%'
-                          : 'Not assessed'
-                        : mastery(s, k) + '%'}
-                    </span>
-                  </div>
-                  <div className="bar">
-                    <i style={{ width: (mastery(s, k) || 0) + '%' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <label>
-              Daily goal
-              <select
-                value={s.prefs.goal}
-                onChange={(e) =>
-                  void command({ action: 'goal', minutes: Number(e.target.value) }).catch((x) =>
-                    setError(String(x)),
-                  )
-                }
-              >
-                {Array.from({ length: 12 }, (_, i) => (i + 1) * 5).map((v) => (
-                  <option key={v} value={v}>
-                    {v} minutes
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Persian name
-              <input
-                dir="rtl"
-                defaultValue={s.prefs.faName || ''}
-                onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  if (v !== (s.prefs.faName || ''))
-                    void command({ action: 'name', faName: v }).catch((x) => setError(String(x)));
+            <ProfileSection title="Your Progress">
+              <div className="profile-skills">
+                {modalities.map((skill) => {
+                  const score = mastery(s, skill);
+                  const selfRated = s.selfReported?.[skill];
+                  return (
+                    <div key={skill} className="skill">
+                      <div>
+                        {label[skill]}
+                        <span>
+                          {score !== null
+                            ? `${score}%`
+                            : selfRated === undefined
+                              ? 'Not assessed'
+                              : `Self-rated ${selfRated}%`}
+                        </span>
+                      </div>
+                      <div className="bar">
+                        <i style={{ width: `${score ?? 0}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </ProfileSection>
+            <ProfileSection title="Daily Goal">
+              <label>
+                Practice time
+                <select
+                  value={s.prefs.goal}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void saveProfilePreference({ action: 'goal', minutes: Number(e.target.value) })
+                  }
+                >
+                  {Array.from({ length: 56 }, (_, i) => i + 5).map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {minutes} minutes
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="profile-help">Meet your daily goal each day to keep your streak going.</p>
+            </ProfileSection>
+            <ProfileSection title="Persian Name">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const faName = String(new FormData(e.currentTarget).get('faName') ?? '').trim();
+                  if (faName !== (s.prefs.faName || ''))
+                    void saveProfilePreference({ action: 'name', faName });
                 }}
-                placeholder="آوین"
-              />
-            </label>
-            <div className="panel">
-              <h2>Shop</h2>
-              <p className="muted">Spend gems on streak freezes. You have {s.gems} gems.</p>
-              <div className="word-row">
-                <Snowflake />
+              >
+                <label>
+                  Your name in Persian
+                  <input
+                    name="faName"
+                    lang="fa"
+                    dir="rtl"
+                    maxLength={40}
+                    defaultValue={s.prefs.faName || ''}
+                    placeholder="آوین"
+                    disabled={busy}
+                  />
+                </label>
+                <button className="secondary" disabled={busy}>
+                  Save name
+                </button>
+              </form>
+            </ProfileSection>
+            <ProfileSection title="Shop">
+              <p className="profile-help">Spend gems on a streak freeze. You have {s.gems} gems.</p>
+              <div className="freeze-offer">
                 <div>
-                  <strong>{s.freezes}/3 freezes</strong>
-                  <small>Automatically protects a day you miss.</small>
+                  <Snowflake size={20} aria-hidden="true" />
+                  <strong>+1 Streak Freeze</strong>
                 </div>
                 <Button
-                  secondary
                   disabled={busy || s.freezes >= 3 || s.gems < 25}
                   onClick={() => {
                     setBusy(true);
                     setError('');
                     void command({ action: 'freeze' })
-                      .then(() => setError('Freeze purchased.'))
                       .catch((x) => setError(String(x)))
                       .finally(() => setBusy(false));
                   }}
@@ -808,10 +878,14 @@ export function CloudApp() {
                   25 gems
                 </Button>
               </div>
-            </div>
-            <div className="panel daily-reminders">
-              <div>
-                <h2>Daily Reminders</h2>
+              <p className="freeze-inventory" role="status">
+                <span key={s.freezes}>
+                  You have <strong>{s.freezes}/3</strong> Streak Freezes.
+                </span>
+              </p>
+            </ProfileSection>
+            <ProfileSection title="Daily Reminders">
+              <div className="daily-reminders">
                 {pushSubscribed && (
                   <p className="reminder-status">
                     Notifications are on for this device.
@@ -820,56 +894,56 @@ export function CloudApp() {
                       : ' Choose a new reminder time.'}
                   </p>
                 )}
-              </div>
-              {!pushSubscribed && !reminderOpen ? (
-                <>
-                  <p className="reminder-intro">Get a reminder at a time you choose.</p>
-                  <Button onClick={() => setReminderOpen(true)}>Enable notifications</Button>
-                </>
-              ) : (
-                <div className="reminder-fields">
-                  <label>
-                    Reminder time
-                    <input
-                      type="time"
-                      max={LATEST_REMINDER_TIME}
-                      value={timeDraft}
-                      aria-invalid={!!timeDraft && !validReminderTime}
-                      onChange={(e) => setTimeDraft(e.target.value)}
-                    />
-                  </label>
-                  {timeDraft && !validReminderTime && <p className="error">Choose 11:29 PM or earlier.</p>}
-                  {pushSubscribed ? (
-                    <div className="button-row">
+                {!pushSubscribed && !reminderOpen ? (
+                  <>
+                    <p className="reminder-intro">Get a reminder at a time you choose.</p>
+                    <Button onClick={() => setReminderOpen(true)}>Enable notifications</Button>
+                  </>
+                ) : (
+                  <div className="reminder-fields">
+                    <label>
+                      Reminder time
+                      <input
+                        type="time"
+                        max={LATEST_REMINDER_TIME}
+                        value={timeDraft}
+                        aria-invalid={!!timeDraft && !validReminderTime}
+                        onChange={(e) => setTimeDraft(e.target.value)}
+                      />
+                    </label>
+                    {timeDraft && !validReminderTime && <p className="error">Choose 11:29 PM or earlier.</p>}
+                    {pushSubscribed ? (
+                      <div className="button-row">
+                        <Button
+                          disabled={busy || !validReminderTime || timeDraft === s.prefs.time}
+                          onClick={() => void saveReminders()}
+                        >
+                          Save
+                        </Button>
+                        <Button secondary disabled={busy} onClick={() => void disablePush()}>
+                          Disable notifications
+                        </Button>
+                      </div>
+                    ) : (
                       <Button
-                        disabled={busy || !validReminderTime || timeDraft === s.prefs.time}
-                        onClick={() => void saveReminders()}
+                        disabled={busy || !validReminderTime}
+                        onClick={() => {
+                          void (async () => {
+                            const ok = await enablePush();
+                            if (ok) {
+                              await saveReminders();
+                              setReminderOpen(false);
+                            }
+                          })();
+                        }}
                       >
-                        Save
+                        Save and Enable Notifications
                       </Button>
-                      <Button secondary disabled={busy} onClick={() => void disablePush()}>
-                        Disable notifications
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      disabled={busy || !validReminderTime}
-                      onClick={() => {
-                        void (async () => {
-                          const ok = await enablePush();
-                          if (ok) {
-                            await saveReminders();
-                            setReminderOpen(false);
-                          }
-                        })();
-                      }}
-                    >
-                      Save and Enable Notifications
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </ProfileSection>
             <form
               className="panel"
               onSubmit={(e) => {

@@ -8,3 +8,9 @@ Server-only OpenAI calls with configurable text, transcription and speech model 
 - `zaban-api` action `generate`: requires `OPENAI_API_KEY` + `ZABAN_TEXT_MODEL`; reserves budget with `reserve_ai` **before** the call; validates output; persists via revision CAS; deletes the reservation on failure. It is inert until the secrets are set (returns 503) and budget caps are > 0.
 - Client requests generation only when the plan signals `generationNeeded`, the server reports `ai.configured`, and budget > 0; failures never block practice.
 - Not yet done: shared cross-user cache, real token-cost reconciliation (reservations count at the conservative estimate), rate limiting, server-side grade/tutor/transcribe, native review workflow.
+
+## Daily Read Persian passages
+
+- On the first eligible Explore visit for a learner-local date, the authenticated `daily_readings` action can generate one bilingual set covering Beginner, Intermediate, and Advanced. A service-role-only row keyed by date prevents duplicate provider calls and shares the validated set across learners.
+- The generation path requires `ZABAN_DAILY_READINGS_ENABLED=true`, configured text model credentials, and an atomic four-cent reservation against the existing account and global budgets. Enable only after owner spending approval and checking the selected model's pricing. Keep the reservation after a provider attempt because that attempt may have been billed.
+- The reader uses its built-in rotation when the daily set is unavailable. No paid calls were made to verify this feature.

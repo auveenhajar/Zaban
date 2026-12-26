@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { fresh, reviewKey, type State } from '../src/engine';
-import { lessons } from '../src/content';
+import { lessons, readingForDay, readingLevels } from '../src/content';
 import {
   buildPrompt,
   estimateCents,
   generationRequest,
   mergeGenerated,
   parseGenerated,
+  parseDailyReadings,
   weakestModality,
   type GenerationSpec,
 } from '../src/generate';
@@ -31,6 +32,34 @@ const item = (over: Record<string, unknown> = {}) => ({
   explanation: 'این — this.',
   register: 'either',
   ...over,
+});
+describe('daily readings', () => {
+  const sample = {
+    Beginner: { text: 'امروز باران می‌بارد.', translation: 'It is raining today.' },
+    Intermediate: {
+      text: 'در بازار، فروشندگان مشغول گفت‌وگو بودند.',
+      translation: 'At the market, vendors were chatting.',
+    },
+    Advanced: {
+      text: 'خاطره‌های جمعی در گذر زمان دگرگون می‌شوند.',
+      translation: 'Collective memories change over time.',
+    },
+  };
+  it('rotates the fallback for every level on the next calendar day', () => {
+    for (const level of readingLevels)
+      expect(readingForDay(level, '2027-01-01')).not.toEqual(readingForDay(level, '2026-12-31'));
+  });
+  it('requires all three bilingual passages and rejects repeats from yesterday', () => {
+    expect(parseDailyReadings(sample)).toEqual(sample);
+    expect(parseDailyReadings({ ...sample, Advanced: undefined })).toBeNull();
+    expect(parseDailyReadings({ ...sample, Advanced: sample.Beginner })).toBeNull();
+    const yesterday = {
+      Beginner: { ...sample.Beginner, text: 'امروز باران می بارد!' },
+      Intermediate: readingForDay('Intermediate', '2026-12-25'),
+      Advanced: readingForDay('Advanced', '2026-12-25'),
+    };
+    expect(parseDailyReadings(sample, yesterday)).toBeNull();
+  });
 });
 describe('AI content generation domain (no network)', () => {
   it('targets the weakest modality and its preferred level', () => {

@@ -64,3 +64,9 @@ This section supersedes earlier contradictory milestone status.
 
 - One configurable reminder time, limited to 11:29 PM or earlier. The sender schedules an automatic midpoint and an 11:30 PM last call for subscribed devices, and suppresses all three once the daily goal is met.
 - 43 unit/SQL tests, 3 Playwright preview tests, mobile WebKit UI checks with mocked cloud/push responses, the production build, and both Edge Function typechecks passed. Both functions and the Pages update are live; the scheduled sender returned HTTP 200. Physical-device delivery was not tested in this rollout.
+
+## Read Persian and Profile update — 2026-12-26
+
+- Cloud: single-border reading cards, joined Persian placement wordmark, updated Your Profile with five expandable sections, and animated streak-freeze inventory.
+- Daily passages advance on the learner's local date. AI generation is implemented but disabled pending spending approval; built-in readings rotate for each level.
+- 46 unit/SQL tests, 3 preview browser tests, mobile WebKit checks with mocked cloud data, production build, and API typecheck passed.

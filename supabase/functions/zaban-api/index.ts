@@ -2,16 +2,19 @@
 // OPENAI_API_KEY + ZABAN_TEXT_MODEL secrets are set and a budget is reserved; it fails closed.
 // Deploy only after validation of hosted Auth and redirect settings.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
-import { fresh, reviewKey, dateKey, type State } from '../_shared/engine.ts';
+import { fresh, reviewKey, dateKey, shiftDay, type State } from '../_shared/engine.ts';
+import { readingForDay, readingLevels, type DailyReadings } from '../_shared/content.ts';
 import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
 import {
   buildPrompt,
+  buildDailyReadingPrompt,
   buildWordPrompt,
   estimateCents,
   estimateLookupCents,
   generationRequest,
   mergeGenerated,
   parseGenerated,
+  parseDailyReadings,
   parseWordLookup,
 } from '../_shared/generate.ts';
 import { beginPlan, planDaily } from '../_shared/planner.ts';
@@ -43,6 +46,7 @@ async function openAiRequest(
   system: string,
   user: string,
   responseFormat: unknown,
+  maxCompletionTokens?: number,
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -58,6 +62,7 @@ async function openAiRequest(
           { role: 'user', content: user },
         ],
         response_format: responseFormat,
+        max_completion_tokens: maxCompletionTokens,
       }),
     });
     if (!res.ok) {
@@ -200,6 +205,73 @@ Deno.serve(async (req) => {
         state: saved.state,
         revision: saved.revision,
       });
+    }
+    if (action === 'daily_readings') {
+      const { data: learner, error } = await admin
+        .from('learner_state')
+        .select('timezone:state->prefs->>timezone')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error || !learner) return json({ error: 'Progress unavailable' }, 503);
+      const day = dateKey(new Date(), learner.timezone);
+      const yesterday = shiftDay(day, -1);
+      const { data: cached, error: cacheError } = await admin
+        .from('daily_readings')
+        .select('civil_day,passages')
+        .in('civil_day', [day, yesterday]);
+      if (cacheError) return json({ error: 'Daily readings unavailable' }, 503);
+      const existing = cached.find((row) => row.civil_day === day);
+      if (
+        existing ||
+        !aiConfigured ||
+        profile.monthly_limit_cents < 4 ||
+        Deno.env.get('ZABAN_DAILY_READINGS_ENABLED') !== 'true'
+      )
+        return json({ day, readings: existing?.passages ?? null });
+
+      const previous =
+        parseDailyReadings(cached.find((row) => row.civil_day === yesterday)?.passages) ??
+        (Object.fromEntries(
+          readingLevels.map((level) => [level, readingForDay(level, yesterday)]),
+        ) as DailyReadings);
+      const { data: claim, error: claimError } = await admin
+        .from('daily_readings')
+        .upsert({ civil_day: day }, { onConflict: 'civil_day', ignoreDuplicates: true })
+        .select('civil_day')
+        .maybeSingle();
+      if (claimError || !claim) return json({ day, readings: null });
+
+      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai', {
+        p_user: user.id,
+        p_cents: 4,
+      });
+      if (reserveError || !reservation) {
+        // Another learner with budget can try later. No provider request was made.
+        await admin.from('daily_readings').delete().eq('civil_day', day);
+        return json({ day, readings: null });
+      }
+      try {
+        const { system, user: prompt, schema } = buildDailyReadingPrompt(day, previous);
+        const raw = await openAiRequest(
+          Deno.env.get('OPENAI_API_KEY')!,
+          Deno.env.get('ZABAN_TEXT_MODEL')!,
+          system,
+          prompt,
+          { type: 'json_schema', json_schema: { name: 'daily_readings', strict: true, schema } },
+          1800,
+        );
+        const passages = parseDailyReadings(raw, previous);
+        if (passages) {
+          const { error: saveError } = await admin
+            .from('daily_readings')
+            .update({ passages })
+            .eq('civil_day', day);
+          if (!saveError) return json({ day, readings: passages });
+        }
+      } catch {
+        // Keep the claim and reservation: the provider may have billed this attempt.
+      }
+      return json({ day, readings: null });
     }
     if (action === 'generate') {
       if (!aiConfigured) return json({ error: 'AI integration not configured' }, 503);

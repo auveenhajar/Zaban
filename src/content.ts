@@ -471,6 +471,11 @@ export const vocab = [
   ['برنامه‌ای', 'A plan'],
   ['اعلام', 'Announcement'],
 ].map(([fa, en]) => ({ fa, en }));
+export const readingLevels = ['Beginner', 'Intermediate', 'Advanced'] as const;
+export type ReadingLevel = (typeof readingLevels)[number];
+export type ReadingPassage = { text: string; translation: string };
+export type DailyReadings = Record<ReadingLevel, ReadingPassage>;
+
 export const readings = [
   {
     id: 'r1',
@@ -551,3 +556,9 @@ export const readings = [
       'Climate change affects not only the environment, but also the economy and the migration of people.',
   },
 ];
+
+export function readingForDay(level: ReadingLevel, day: string): ReadingPassage {
+  const collection = readings.filter((reading) => reading.level === level);
+  const dayNumber = Date.parse(day + 'T00:00:00Z') / 86_400_000;
+  return collection[dayNumber % collection.length];
+}

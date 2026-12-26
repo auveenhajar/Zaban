@@ -5,6 +5,17 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Reader and Profile update (2026-12-26)
+
+- Cloud reader levels use a single card and the placement wordmark uses normal Persian letter spacing.
+  Your Profile groups progress, goal, name, shop, and reminders into collapsible sections.
+- The reader changes passages on the learner's local date. Its authenticated API can generate and
+  share one set of three bilingual readings per date, with a server-only claim and budget reservation.
+  Paid generation is off pending approval; built-in passages rotate in the meantime.
+- Verification: 46 unit/SQL tests, 3 preview browser tests, production build, and `zaban-api` Deno
+  typecheck passed. Mobile WebKit at 320px and 390px checked reader layout and translation,
+  preference saves, freeze availability and purchase, and reminders layout with mocked cloud data.
+
 ## Daily Reminders schedule update (2026-12-26)
 
 - Profile exposes one daily reminder time, capped at 11:29 PM. Subscribed devices get that reminder,

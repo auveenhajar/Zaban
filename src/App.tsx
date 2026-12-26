@@ -752,7 +752,7 @@ export function App() {
         )}
         {tab === 'Profile' && (
           <>
-            <h1>Your profile</h1>
+            <h1>Your Profile</h1>
             <div className="panel profile-top">
               <div className="avatar large">{account.name[0]}</div>
               <div>

@@ -50,6 +50,16 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
     ).rejects.toThrow();
     await expect(db.query('select public.reserve_ai($1,1)', [u1])).rejects.toThrow();
   });
+  it('keeps daily reading claims server-only and unique by date', async () => {
+    await as(u1);
+    await expect(db.query('select * from public.daily_readings')).rejects.toThrow();
+    await expect(db.query('insert into public.daily_readings values (current_date)')).rejects.toThrow();
+    await db.exec('reset role; set role service_role');
+    const claim =
+      'insert into public.daily_readings (civil_day) values (current_date) on conflict do nothing returning civil_day';
+    expect((await db.query(claim)).rows).toHaveLength(1);
+    expect((await db.query(claim)).rows).toHaveLength(0);
+  });
   it('denies suspended users', async () => {
     await db.exec('reset role');
     await db.query("update public.profiles set status='suspended' where id=$1", [u2]);
