@@ -29,4 +29,4 @@ Updated 2026-12-26 for the Persian ز logo. Start here and in [AGENTS.md](AGENTS
 ## Verification baseline
 
 - **Local:** 59 unit/PGlite tests and six Chromium preview tests passed. Both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit checked native WAV playback, gray/green controls, replay, transcript gating, English-only feedback and the centered startup icon. No paid calls were made for verification.
-- **Last recorded hosted rollout:** Pages run `52021075722` published `2307ae6`, and CI passed. The live bundle contains the startup logo and playback update, and the updated `zaban-api` rejects unauthenticated audio requests with 401. Physical iPhone audio remains unverified.
+- **Last recorded hosted rollout:** Pages run `52022708754` published `85966a5`; the live page and install manifest reference the new Persian icons. The previous API rollout rejected unauthenticated audio requests with 401. Physical iPhone audio and replacement of the icon on existing installations remain unverified.

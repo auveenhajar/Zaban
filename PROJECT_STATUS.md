@@ -9,6 +9,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 
 - Replaced the Latin Z with a hand-drawn Persian ز in ivory and gold on deep green. The shared SVG supplies the in-app mark, startup and install artwork; its raster exports are used by the PWA manifest, Apple touch icon and notifications. Renamed the icon assets and refreshed the service-worker cache so the web app fetches the new artwork.
 - All 59 unit/PGlite tests, six preview browser tests and the production build passed. A built-app browser check verified the install and navigation logos and confirmed that the service worker caches the new manifest icons.
+- Pages run `52022708754` published `85966a5`. The live site serves the new SVG and both PNGs and references them from the page and manifest. Icon replacement on existing physical-device installations was not verified.
 
 ## Listening playback, feedback and startup (2026-12-26)
 
