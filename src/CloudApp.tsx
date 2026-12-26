@@ -68,7 +68,7 @@ import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile }
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled } from './ui';
+import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled, formatTime12 } from './ui';
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -475,6 +475,9 @@ export function CloudApp() {
       localStorage.setItem('zaban-read', JSON.stringify(next));
     } catch {}
   };
+  const timeTooLate = timeDraft > '23:30';
+  const reminderDirty =
+    timeDraft !== s.prefs.time || f1Draft !== s.prefs.follow1 || f2Draft !== s.prefs.follow2;
   if (runner)
     return (
       <>
@@ -810,11 +813,13 @@ export function CloudApp() {
                 </Button>
               </div>
             </div>
-            <div className="panel">
-              <h2>Daily reminders</h2>
+            <div className="panel stack">
+              <h2>Daily Reminders</h2>
               {pushSubscribed ? (
                 <>
-                  <p className="muted">Notifications are on for this device. Reminder at {s.prefs.time}.</p>
+                  <p className="muted">
+                    Notifications are on for this device. Reminder at {formatTime12(s.prefs.time)}.
+                  </p>
                   <label>
                     Reminder time
                     <input
@@ -824,6 +829,7 @@ export function CloudApp() {
                       onChange={(e) => setTimeDraft(e.target.value)}
                     />
                   </label>
+                  {timeTooLate && <p className="error">Reminders can't be set later than 11:30 PM.</p>}
                   <label>
                     First follow-up (minutes later)
                     <input
@@ -844,14 +850,9 @@ export function CloudApp() {
                       onChange={(e) => setF2Draft(Number(e.target.value))}
                     />
                   </label>
-                  <div className="inline-form">
+                  <div className="button-row">
                     <Button
-                      disabled={
-                        busy ||
-                        (timeDraft === s.prefs.time &&
-                          f1Draft === s.prefs.follow1 &&
-                          f2Draft === s.prefs.follow2)
-                      }
+                      disabled={busy || timeTooLate || !reminderDirty}
                       onClick={() => void saveReminders()}
                     >
                       Save
@@ -880,6 +881,7 @@ export function CloudApp() {
                       onChange={(e) => setTimeDraft(e.target.value)}
                     />
                   </label>
+                  {timeTooLate && <p className="error">Reminders can't be set later than 11:30 PM.</p>}
                   <label>
                     First follow-up (minutes later)
                     <input
@@ -901,7 +903,7 @@ export function CloudApp() {
                     />
                   </label>
                   <Button
-                    disabled={busy}
+                    disabled={busy || timeTooLate}
                     onClick={() => {
                       void (async () => {
                         const ok = await enablePush();
