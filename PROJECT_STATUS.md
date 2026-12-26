@@ -10,6 +10,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - **I don't know** reveals examples without a paid call and records a missed recall when the question was assessable. Skip remains unscored. Every submitted free-text or recorded answer in cloud practice can receive AI feedback; script, spelling, and dictation keep exact-form scoring. The hosted ledger already showed four metered grades before this expansion; the older wording in the screenshot is absent from the updated bundle.
 - App-shell navigations now bypass the browser HTTP cache when online and refresh the offline fallback. Production checks for updates when brought back to the foreground. An already-running legacy installation needs to be reopened to load the new code.
 - 49 unit/SQL tests, 4 preview browser tests, both builds and Edge typechecks passed. Mobile WebKit and Chromium also passed mocked listening, recording, feedback, "I don't know," and stale-cache/offline fallback checks. No new paid verification calls were made for this update.
+- Updated `zaban-api` is deployed. Pages run `51940044968` published `5660532`; live mobile WebKit verified the new bundle and service worker, and hosted unauthenticated answer requests returned 401.
 
 ## Practice AI budget reconciliation (2026-12-26)
 
