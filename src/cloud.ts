@@ -35,9 +35,9 @@ export type CloudState = {
   revision: number;
   push?: { publicKey: string | null };
 };
-export async function cloudCall<T>(body: Record<string, unknown> | FormData): Promise<T> {
+export async function cloudCall<T>(body: Record<string, unknown> | FormData, timeout?: number): Promise<T> {
   if (!supabase) throw new Error('Cloud configuration is incomplete');
-  const { data, error } = await supabase.functions.invoke('zaban-api', { body });
+  const { data, error } = await supabase.functions.invoke('zaban-api', { body, timeout });
   if (error) {
     if (error.context instanceof Response) {
       const b = await error.context.json().catch(() => null);

@@ -5,6 +5,12 @@ Start with [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current snapsh
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Listening playback, feedback and startup (2026-12-26)
+
+- Correct listening choices rotate between positions and stay in place on resume. The ear uses the native media player and is gray while loading or playing, then returns to green. Cached replay keeps the existing budget behavior. Physical iPhone playback is still unverified.
+- The AI grader returns a reason; Zaban renders a complete English sentence for it and shows any Persian example separately. Mixed-script legacy tips fall back to English copy. Cloud startup and progress loading show the centered Z app icon.
+- 59 unit/PGlite tests, six preview browser tests, both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit used a real WAV fixture to verify playback and replay, along with the button colors, startup logo and feedback. No paid verification calls were made.
+
 ## Practice pronunciation and feedback (2026-12-26)
 
 - Persian production answers show the model spelling, English-letter pronunciation when available, and an animated ear button. The listening prompt uses the same ear control and offers its transcript only after a tap. Playback activity stays in the button, and revealing transcripts still prevents a listening score.

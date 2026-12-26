@@ -1,5 +1,5 @@
 import { lessons, type Exercise, type Modality } from './content';
-import { dateKey, due, normalize, reviewKey, shiftDay, type State, modalities } from './engine';
+import { dateKey, due, matches, normalize, reviewKey, shiftDay, type State, modalities } from './engine';
 import { sLetters, topicForExercise, type MiniLessonId } from './mini-lessons';
 export type Result = {
   skill: Modality;
@@ -29,6 +29,21 @@ export type PlannedPractice = {
   miniLesson?: { id: MiniLessonId; before: number; dismissed?: true };
   reasons?: Record<string, 'placement' | 'due' | 'saved' | 'weak' | 'new' | 'maintenance'>;
 };
+
+export function practiceChoices(plan: PlannedPractice, index: number) {
+  const exercise = plan.exercises[index];
+  const choices = exercise.choices;
+  if (!exercise.audio || !choices || choices.length < 2) return choices;
+  const correct = choices.findIndex((choice) => matches(exercise, choice));
+  if (correct < 0) return choices;
+  // Rotate through positions within the session and keep the order stable when it resumes.
+  const seed = plan.sessionId ? Number.parseInt(plan.sessionId.slice(-6), 16) || 0 : 0;
+  const previous = plan.exercises
+    .slice(0, index)
+    .filter((item) => item.audio && item.choices?.length === choices.length).length;
+  const rotation = (correct - ((seed + previous) % choices.length) + choices.length) % choices.length;
+  return [...choices.slice(rotation), ...choices.slice(0, rotation)];
+}
 const all = () => lessons.flatMap((l) => l.exercises);
 const info = new Map(
   lessons.flatMap((l) => l.exercises.map((e) => [e.id, { level: l.level, lesson: l.id }] as const)),

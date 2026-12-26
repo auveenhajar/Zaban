@@ -2,10 +2,14 @@ import type { Exercise } from './content';
 
 const persianText = /^[\p{Script=Arabic}\p{M}\p{P}\p{Zs}\u200c\u200d]+$/u;
 
+export function isPersianExample(text: string) {
+  return persianText.test(text) && /\p{Script=Arabic}/u.test(text);
+}
+
 export function pronunciationAnswer(exercise: Exercise, example?: string) {
   if (exercise.choices?.length || exercise.skill === 'script') return;
   const text = exercise.answers[0] || (exercise.kind === 'speak' ? example : undefined);
-  if (text && persianText.test(text) && /\p{Script=Arabic}/u.test(text)) return text;
+  if (text && isPersianExample(text)) return text;
 }
 
 export function parsePronunciation(value: unknown) {

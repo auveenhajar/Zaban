@@ -4,8 +4,8 @@ import { exercisePrompt, type Exercise } from '../_shared/content.ts';
 import { strictWrittenRecall, type PracticeEvaluation } from '../_shared/session.ts';
 import { matches } from '../_shared/engine.ts';
 import { recordingByteLimit, recordingDuration } from '../_shared/practice-audio.ts';
-import { practiceFeedback } from '../_shared/feedback.ts';
-import { parsePronunciation, pronunciationAnswer } from '../_shared/pronunciation.ts';
+import { practiceFeedbackForReason, practiceFeedbackReasons } from '../_shared/feedback.ts';
+import { isPersianExample, parsePronunciation, pronunciationAnswer } from '../_shared/pronunciation.ts';
 
 export async function recordingFile(value: FormDataEntryValue | null) {
   if (!(value instanceof File) || value.type !== 'audio/wav' || value.size > recordingByteLimit) return null;
@@ -50,7 +50,7 @@ export function gradePrompt(e: Exercise, response: string) {
       'For meaning tasks, accept minor typos that do not change the meaning; explain them. Reject changed meaning, missing required details, wrong target register, and unrelated answers.',
       'If exact_match is a boolean, use it as the verdict: this is a letter, spelling, or dictation drill. Explain any mismatch and give the expected form; do not accept paraphrases. If exact_match is null, assess the language independently and accept natural responses.',
       'For speaking, judge only the transcribed words; never claim to have heard or measured pronunciation. For open prompts, accept natural relevant responses that meet the task.',
-      'If the transcript is not intelligible or too ambiguous to judge, return unclear. Write one short, complete, grammatically correct American English sentence for feedback. Do not quote or insert Persian words in that sentence; refer to the expected spelling, register, or example instead. Use complete punctuation, with periods and commas inside any English closing quotation marks.',
+      'If the transcript is not intelligible or too ambiguous to judge, return unclear. Select the single most useful feedback reason from the schema. For a correct response, use natural unless spelling, grammar, meaning, register, or language is specifically worth noting. Use extra_words if unnecessary wording made the answer wrong.',
       'Put a Persian correction or alternative only in example, using Persian script. For pronunciation, give the sound of pronunciation_target in English letters, including omitted short vowels (aa as in maadar, oo as in doost). If pronunciation_target is absent for speaking, use the Persian example instead. Otherwise leave pronunciation empty. Never give the English translation as pronunciation.',
     ].join(' '),
     user: JSON.stringify({
@@ -69,11 +69,11 @@ export function gradePrompt(e: Exercise, response: string) {
       type: 'object',
       properties: {
         verdict: { type: 'string', enum: ['correct', 'incorrect', 'unclear'] },
-        feedback: { type: 'string' },
+        reason: { type: 'string', enum: Object.keys(practiceFeedbackReasons) },
         example: { type: 'string' },
         pronunciation: { type: 'string' },
       },
-      required: ['verdict', 'feedback', 'example', 'pronunciation'],
+      required: ['verdict', 'reason', 'example', 'pronunciation'],
       additionalProperties: false,
     },
   };
@@ -81,12 +81,9 @@ export function gradePrompt(e: Exercise, response: string) {
 
 export function parseEvaluation(value: unknown, transcript?: string): PracticeEvaluation | null {
   if (!value || typeof value !== 'object') return null;
-  const { verdict, feedback, example, pronunciation } = value as Record<string, unknown>;
+  const { verdict, reason, example, pronunciation } = value as Record<string, unknown>;
   if (
     (verdict !== 'correct' && verdict !== 'incorrect' && verdict !== 'unclear') ||
-    typeof feedback !== 'string' ||
-    !feedback.trim() ||
-    feedback.length > 500 ||
     typeof example !== 'string' ||
     example.length > 300
   )
@@ -95,8 +92,8 @@ export function parseEvaluation(value: unknown, transcript?: string): PracticeEv
   const correct = verdict === 'correct';
   return {
     correct,
-    feedback: practiceFeedback(feedback, correct),
-    example: example.trim(),
+    feedback: practiceFeedbackForReason(reason, correct),
+    example: isPersianExample(example.trim()) ? example.trim() : undefined,
     pronunciation: parsePronunciation(pronunciation),
     transcript,
   };

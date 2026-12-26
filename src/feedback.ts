@@ -3,6 +3,35 @@ import { englishQuotePunctuation } from './content';
 const persianScript = /\p{Script=Arabic}/u;
 const latinScript = /\p{Script=Latin}/u;
 
+export const practiceFeedbackReasons = {
+  natural: ['Your answer fits the prompt.', 'Compare your answer with the expected response.'],
+  spelling: [
+    'Your meaning is clear. Check the spelling in the model answer.',
+    'Check the spelling in the model answer.',
+  ],
+  grammar: [
+    'Your meaning is clear. Use the grammatical construction shown in the example.',
+    'Try the grammatical construction shown in the example.',
+  ],
+  missing_detail: ['You conveyed the main idea.', 'Include the detail asked for in the prompt.'],
+  extra_words: ['Your answer fits the prompt.', 'Leave out wording that isn’t needed to answer the prompt.'],
+  meaning: ['You conveyed the intended meaning.', 'Make sure your answer conveys the meaning in the prompt.'],
+  register: [
+    'Your answer uses the requested register.',
+    'Use the level of formality requested in the prompt.',
+  ],
+  language: ['Your answer uses the requested language.', 'Answer in the language requested in the prompt.'],
+  unclear: ['Your answer fits the prompt.', 'Try again with a clearer response.'],
+} as const;
+
+export function practiceFeedbackForReason(reason: unknown, correct: boolean) {
+  const key =
+    typeof reason === 'string' && Object.hasOwn(practiceFeedbackReasons, reason)
+      ? (reason as keyof typeof practiceFeedbackReasons)
+      : 'natural';
+  return practiceFeedbackReasons[key][correct ? 0 : 1];
+}
+
 export function practiceFeedback(text: string, correct: boolean) {
   const tip = englishQuotePunctuation(
     text
@@ -19,8 +48,9 @@ export function practiceFeedback(text: string, correct: boolean) {
     else if (pairs[quote]) open.push(pairs[quote]);
     else open.push('unmatched closing quote');
   }
-  if (!open.length && latinScript.test(tip) && /[.!?]["'”’]?$/.test(tip)) return tip;
-  return correct ? 'Your answer fits the prompt.' : 'Compare your answer with the expected response.';
+  if (!open.length && !persianScript.test(tip) && latinScript.test(tip) && /[.!?]["'”’]?$/.test(tip))
+    return tip;
+  return practiceFeedbackForReason('natural', correct);
 }
 
 export function feedbackLines(text: string) {

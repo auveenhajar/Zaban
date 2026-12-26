@@ -601,6 +601,14 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
   );
 }
 
+function StartupLogo() {
+  return (
+    <div className="startup-logo" role="status" aria-label="Opening Zaban">
+      <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="96" height="96" />
+    </div>
+  );
+}
+
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -909,12 +917,7 @@ export function CloudApp() {
         <p>Cloud configuration missing. No local account fallback is permitted.</p>
       </div>
     );
-  if (!ready)
-    return (
-      <div className="setup">
-        <h1>Opening Zaban…</h1>
-      </div>
-    );
+  if (!ready) return <StartupLogo />;
   if (forgotPassword)
     return (
       <PasswordResetRequest
@@ -1043,21 +1046,19 @@ export function CloudApp() {
       </div>
     );
   if (!cloud)
-    return (
+    return error ? (
       <div className="setup">
-        <h1>{error ? 'Account access' : 'Loading your progress…'}</h1>
-        {error && (
-          <>
-            <p className="error">{error}</p>
-            <Button disabled={busy} onClick={refresh}>
-              Retry
-            </Button>
-            <Button secondary onClick={signOut}>
-              Sign Out
-            </Button>
-          </>
-        )}
+        <h1>Account access</h1>
+        <p className="error">{error}</p>
+        <Button disabled={busy} onClick={refresh}>
+          Retry
+        </Button>
+        <Button secondary onClick={signOut}>
+          Sign Out
+        </Button>
       </div>
+    ) : (
+      <StartupLogo />
     );
   const s = cloud.state,
     profile = cloud.profile,
@@ -1097,12 +1098,15 @@ export function CloudApp() {
             return next.state.pendingSession?.elapsedMs ?? totalElapsedMs;
           }}
           loadAudio={async (e, attemptId) => {
-            const blob = await cloudCall<Blob>({
-              action: 'audio',
-              session_id: runner.sessionId,
-              exercise_id: e.id,
-              attempt_id: attemptId,
-            });
+            const blob = await cloudCall<Blob>(
+              {
+                action: 'audio',
+                session_id: runner.sessionId,
+                exercise_id: e.id,
+                attempt_id: attemptId,
+              },
+              25000,
+            );
             return blob.slice(0, blob.size, 'audio/wav');
           }}
           onAttempt={async (e, a, _c, _h, attemptId, _result, elapsed, meta) => {

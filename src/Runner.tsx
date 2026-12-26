@@ -4,9 +4,9 @@ import { exercisePrompt, type Exercise } from './content';
 import { matches } from './engine';
 import { feedbackLines, practiceFeedback } from './feedback';
 import { miniLessons, type MiniLesson, type MiniLessonId } from './mini-lessons';
-import type { PlannedPractice, Result } from './planner';
+import { practiceChoices, type PlannedPractice, type Result } from './planner';
 import { recordingSampleRate, recordingSeconds, recordingWave } from './practice-audio';
-import { answerPronunciation, pronunciationAnswer } from './pronunciation';
+import { answerPronunciation, isPersianExample, pronunciationAnswer } from './pronunciation';
 import { Button, fa, id, say } from './ui';
 
 function FeedbackText({ text, example = false }: { text: string; example?: boolean }) {
@@ -73,7 +73,7 @@ function EarButton({
         data-playback={status}
         aria-label={label}
         aria-busy={status === 'loading'}
-        disabled={disabled || status === 'loading'}
+        disabled={disabled || status === 'loading' || status === 'playing'}
         onClick={play}
         type="button"
       >
@@ -140,20 +140,22 @@ export function Runner({
   const foregroundMs = useRef(0);
   const inFlight = useRef(false);
   const active = useRef(false);
-  const audioContext = useRef<AudioContext | null>(null);
-  const audioSource = useRef<AudioBufferSourceNode | null>(null);
-  const audioCache = useRef<Partial<Record<AudioKind, AudioBuffer>>>({});
+  const audioPlayer = useRef<HTMLAudioElement | null>(null);
+  const audioCache = useRef<Partial<Record<AudioKind, string>>>({});
+  const primingClip = useRef<string | undefined>(undefined);
+  const speechTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const audioRequest = useRef(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const e = data.exercises[i];
   const online = !!loadAudio;
   const finished = i >= data.exercises.length;
-  const choice = !!e?.choices?.length;
+  const choices = e && practiceChoices(data, i);
   const lessonId = !lessonDone && data.miniLesson?.before === i ? data.miniLesson.id : undefined;
   const miniLesson: MiniLesson | undefined = lessonId ? miniLessons[lessonId] : undefined;
   const audioLoading = playback?.status === 'loading';
-  const modelAnswer = e && pronunciationAnswer(e, grade?.example);
+  const gradeExample = grade?.example && isPersianExample(grade.example) ? grade.example : undefined;
+  const modelAnswer = e && pronunciationAnswer(e, gradeExample);
   const phonetics = modelAnswer && answerPronunciation(modelAnswer, e.pronunciation || grade?.pronunciation);
   const answerBlock = modelAnswer && (
     <div className="speak">
@@ -191,10 +193,10 @@ export function Runner({
       document.removeEventListener('visibilitychange', visibility);
       clearTimeout(timer.current);
       recorder.current?.stream.getTracks().forEach((track) => track.stop());
-      audioRequest.current++;
-      void audioContext.current?.close().catch(() => {});
-      audioContext.current = null;
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      stopAudio();
+      if (primingClip.current) URL.revokeObjectURL(primingClip.current);
+      primingClip.current = undefined;
+      audioPlayer.current = null;
     };
   }, []);
   useEffect(
@@ -302,56 +304,104 @@ export function Runner({
   async function play(kind: AudioKind, text: string) {
     if (kind === 'prompt') setTriedListening(true);
     const request = ++audioRequest.current;
-    audioSource.current?.stop();
-    audioSource.current = null;
+    clearTimeout(speechTimer.current);
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const current = () => active.current && request === audioRequest.current;
     const started = () => {
       if (!current()) return;
+      clearTimeout(speechTimer.current);
       setPlayback({ kind, status: 'playing' });
       if (kind === 'prompt') setHeard(true);
     };
     const ended = () => {
-      if (current()) setPlayback(undefined);
+      if (!current()) return;
+      clearTimeout(speechTimer.current);
+      setPlayback(undefined);
     };
     const failed = () => {
-      if (current()) setPlayback({ kind, status: 'retry' });
+      if (!current()) return;
+      clearTimeout(speechTimer.current);
+      setPlayback({ kind, status: 'retry' });
     };
     setPlayback({ kind, status: 'loading' });
     if (loadAudio) {
+      const player = (audioPlayer.current ??= new Audio());
+      player.onended = null;
+      player.onerror = null;
+      player.onpause = null;
+      player.pause();
+      let playDeadline: ReturnType<typeof setTimeout> | undefined;
       try {
-        const context = (audioContext.current ??= new AudioContext());
-        // Resume inside the tap handler, before waiting for the cloud clip (required on iOS).
-        const ready = context.resume();
-        const decoded =
-          audioCache.current[kind] ??
-          loadAudio(e, kind === 'answer' ? grade?.attemptId : undefined).then(async (blob) =>
-            context.decodeAudioData(await blob.arrayBuffer()),
+        let url = audioCache.current[kind];
+        if (!url) {
+          // iOS grants playback to the media element used in the tap handler. Native media also
+          // uses the phone's media volume, unlike Web Audio in the iOS silent-mode audio category.
+          primingClip.current ??= URL.createObjectURL(
+            new Blob([recordingWave(new Float32Array(800))], { type: 'audio/wav' }),
           );
-        const [, buffer] = await Promise.all([ready, decoded]);
-        if (!current()) return;
-        audioCache.current[kind] = buffer;
-        const source = context.createBufferSource();
-        source.buffer = buffer;
-        source.connect(context.destination);
-        source.onended = () => {
-          if (audioSource.current === source) audioSource.current = null;
-          ended();
+          player.src = primingClip.current;
+          void player.play().catch(() => {});
+          const blob = await loadAudio(e, kind === 'answer' ? grade?.attemptId : undefined);
+          if (!current()) return;
+          if (!blob.size) throw new Error('Empty clip');
+          url = audioCache.current[kind] = URL.createObjectURL(blob);
+        }
+        if (player.src !== url) player.src = url;
+        else player.currentTime = 0;
+        player.onended = ended;
+        player.onerror = () => {
+          URL.revokeObjectURL(url);
+          delete audioCache.current[kind];
+          failed();
         };
-        source.start();
-        audioSource.current = source;
-        started();
+        await Promise.race([
+          player.play(),
+          new Promise<never>((_, reject) => {
+            playDeadline = setTimeout(() => reject(new Error('Audio did not start')), 4500);
+          }),
+        ]);
+        if (!current()) return;
+        if (player.ended) {
+          if (kind === 'prompt') setHeard(true);
+          ended();
+        } else {
+          player.onpause = ended;
+          started();
+        }
         return;
       } catch {
         if (!current()) return;
+        player.onended = null;
+        player.onerror = null;
+        player.onpause = null;
+        player.pause();
+      } finally {
+        clearTimeout(playDeadline);
       }
     }
-    setPlayback(undefined);
     try {
+      speechTimer.current = setTimeout(failed, 3500);
       if (!say(text, { start: started, end: ended, error: failed })) failed();
     } catch {
       failed();
     }
+  }
+
+  function stopAudio() {
+    audioRequest.current++;
+    clearTimeout(speechTimer.current);
+    const player = audioPlayer.current;
+    if (player) {
+      player.onended = null;
+      player.onerror = null;
+      player.onpause = null;
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    Object.values(audioCache.current).forEach((url) => URL.revokeObjectURL(url));
+    audioCache.current = {};
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 
   async function capture() {
@@ -418,11 +468,7 @@ export function Runner({
   }
 
   function next() {
-    audioRequest.current++;
-    audioSource.current?.stop();
-    audioSource.current = null;
-    audioCache.current = {};
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopAudio();
     setPlayback(undefined);
     setTriedListening(false);
     setI(i + 1);
@@ -557,9 +603,9 @@ export function Runner({
             {revealed && <div className="prompt-persian">{fa(e.audio)}</div>}
           </div>
         )}
-        {choice ? (
+        {choices?.length ? (
           <div className="choices">
-            {e.choices?.map((c) => (
+            {choices.map((c) => (
               <button
                 className={answer === c ? 'chosen' : ''}
                 key={c}
@@ -658,8 +704,8 @@ export function Runner({
             )}
             {!answerBlock && (
               <>
-                {grade.example && <FeedbackText text={grade.example} example />}
-                <AnswerKey exercise={e} shownExample={grade.example} />
+                {gradeExample && <FeedbackText text={gradeExample} example />}
+                <AnswerKey exercise={e} shownExample={gradeExample} />
               </>
             )}
             {!grade.correct && !grade.unknown && e.kind === 'type' && !online && (

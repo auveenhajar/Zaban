@@ -1235,21 +1235,18 @@ form:not(.inline-form) {
 }
 .ear[data-playback='loading'],
 .ear[data-playback='playing'] {
-  animation: ear-pulse 1.1s ease-out infinite;
+  background: #687570;
   opacity: 1;
-  box-shadow: 0 0 0 4px #32805b40;
 }
 .ear[data-playback='retry'] {
   outline: 2px dashed currentColor;
   outline-offset: -5px;
 }
-@keyframes ear-pulse {
-  from {
-    box-shadow: 0 0 0 2px #32805b55;
-  }
-  to {
-    box-shadow: 0 0 0 12px #32805b00;
-  }
+.startup-logo {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
 }
 .finish {
   text-align: center;

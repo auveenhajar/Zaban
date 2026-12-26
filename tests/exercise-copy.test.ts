@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { englishQuotePunctuation, exercisePrompt, lessons } from '../src/content';
-import { feedbackLines, practiceFeedback } from '../src/feedback';
-import { answerPronunciation, pronunciationAnswer } from '../src/pronunciation';
+import { feedbackLines, practiceFeedback, practiceFeedbackForReason } from '../src/feedback';
+import { practiceChoices } from '../src/planner';
+import { answerPronunciation, isPersianExample, pronunciationAnswer } from '../src/pronunciation';
 
 const exercises = lessons.flatMap((lesson) => lesson.exercises);
 
@@ -30,14 +31,36 @@ describe('exercise copy', () => {
     ]);
   });
 
-  it('keeps feedback sentences and their quotes intact or uses complete fallback copy', () => {
-    expect(practiceFeedback(`You spelled “مادر” correctly, which means 'mother'.`, true)).toBe(
-      `You spelled “مادر” correctly, which means 'mother.'`,
+  it('keeps feedback prose English-only and puts Persian in the separate example', () => {
+    const mixed = `The correct phrase is simply 'خیلی ممنون.' The use of 'استم' is incorrect in this context.`;
+    expect(practiceFeedback(mixed, false)).toBe('Compare your answer with the expected response.');
+    expect(practiceFeedbackForReason('extra_words', false)).toBe(
+      'Leave out wording that isn’t needed to answer the prompt.',
     );
+    expect(isPersianExample('خیلی ممنون.')).toBe(true);
+    expect(isPersianExample('Use خیلی ممنون.')).toBe(false);
+    expect(practiceFeedback(`Use the word 'mother'.`, true)).toBe(`Use the word 'mother.'`);
     expect(practiceFeedback(`That's correct.`, true)).toBe(`That's correct.`);
     expect(practiceFeedback(`You spelled “مادر” correctly, which means 'mother.`, true)).toBe(
       'Your answer fits the prompt.',
     );
+  });
+
+  it('varies correct listening positions without changing choices on resume', () => {
+    const listening = exercises.filter((e) => e.audio && e.choices?.length === 3);
+    const plan = {
+      id: 'listening',
+      title: 'Listening',
+      exercises: listening,
+      sessionId: '12345678-1234-4234-8234-123456789012',
+    };
+    const positions = listening.map((exercise, i) => {
+      const choices = practiceChoices(plan, i)!;
+      expect(new Set(choices)).toEqual(new Set(exercise.choices));
+      expect(practiceChoices({ ...plan, cursor: i }, i)).toEqual(choices);
+      return choices.indexOf(exercise.answers[0]);
+    });
+    expect(new Set(positions.slice(0, 3))).toEqual(new Set([0, 1, 2]));
   });
 
   it('supplies accurate phonetics for authored answer text and never substitutes an English gloss', () => {

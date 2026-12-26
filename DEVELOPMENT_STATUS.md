@@ -1,6 +1,6 @@
 # Zaban development status
 
-Updated 2026-12-26 for practice pronunciation and feedback. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps the dated verification and rollout history. Older status and roadmap entries can describe earlier states.
+Updated 2026-12-26 for listening playback, feedback and startup. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps the dated verification and rollout history. Older status and roadmap entries can describe earlier states.
 
 ## Implemented
 
@@ -18,6 +18,7 @@ Updated 2026-12-26 for practice pronunciation and feedback. Start here and in [A
 
 ## Recent changes
 
+- Listening choices rotate through correct-answer positions and keep their order on resume. The ear uses native media playback and stays gray until playback ends. Feedback uses English sentence templates, with Persian examples separate, and cloud startup shows the centered Z icon.
 - Standardized Persian answer feedback and added quiet animated ear controls for listening and model answers.
 - `4aba9b1`, `705ef49`: Adaptive, optional mini-lessons; production rollout recorded.
 - `025e43f`: Clearer prompts and bilingual feedback, full-width choices, pause-time accounting, 500-gem streak freezes.
@@ -26,5 +27,5 @@ Updated 2026-12-26 for practice pronunciation and feedback. Start here and in [A
 
 ## Verification baseline
 
-- **Local:** 58 unit/PGlite tests and six Chromium preview tests passed. Both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit checked audio decoding, replay, transcript gating and feedback. No paid calls were made for verification.
+- **Local:** 59 unit/PGlite tests and six Chromium preview tests passed. Both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit checked native WAV playback, gray/green controls, replay, transcript gating, English-only feedback and the centered startup icon. No paid calls were made for verification.
 - **Last recorded hosted rollout:** Pages run `52019324659` published `fab2b7c`, and CI passed. The live bundle contains the new ear controls, and the updated `zaban-api` rejects unauthenticated audio requests with 401. Authenticated audio was tested with a mock, not a live learner account.
