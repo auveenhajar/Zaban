@@ -10,6 +10,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - The daily planner can schedule one optional mini-lesson before a related exercise after placement. Eight built-in topics explain rules with Persian and English examples and a practical tip. Topics include verb endings, polite and conversational forms, compound verbs, short vowels, joins, S-letter confusions, and dictation.
 - Recent mistakes prioritize relevant lessons. The planner also checks for repeated swaps among س، ص and ث. A topic can return after a week if it is still weak. No lesson-generation or pattern-analysis API calls are made. No lesson appears during placement, and reading or skipping one does not affect the exercise score.
 - The server keeps the scheduled lesson, dismissal and time with the resumable practice session. All 55 unit/SQL tests, five preview browser tests, preview/cloud builds and both Edge checks passed. Mocked cloud mobile WebKit and Chromium exercised reading/skipping and continuing practice.
+- `zaban-api` is live and Pages run `52016774723` published `4aba9b1`; CI passed. Mobile WebKit verified the updated production bundle and the hosted mini-lesson action returned 401 without authentication.
 
 ## Practice layout, pause time, and freeze price (2026-12-26)
 
