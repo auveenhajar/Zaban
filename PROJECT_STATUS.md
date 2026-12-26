@@ -10,6 +10,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Persian production answers show the model spelling, English-letter pronunciation when available, and an animated ear button. The listening prompt uses the same ear control and offers its transcript only after a tap. Playback activity stays in the button, and revealing transcripts still prevents a listening score.
 - Feedback keeps complete sentences together, validates quotation punctuation and falls back to standard copy for malformed text. Removed the feedback label, review reminder and recording sentence from the runner. Answer audio uses the existing practice gate and budget; Edge only accepts the last saved attempt in the current session for answer pronunciation.
 - Chromium and WebKit with a mocked cloud API exercised ear playback with WAV decoding, transcript gating, cached replay and feedback formatting. No paid verification calls were made.
+- Pages run `52019324659` published `fab2b7c`, CI passed, and the live bundle contains the new ear controls. The updated `zaban-api` was deployed; a hosted audio request without credentials returned 401.
 
 ## Development handoff
 
