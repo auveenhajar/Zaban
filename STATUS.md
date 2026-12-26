@@ -68,5 +68,5 @@ This section supersedes earlier contradictory milestone status.
 ## Read Persian and Profile update — 2026-12-26
 
 - Cloud: single-border reading cards, joined Persian placement wordmark, updated Your Profile with five expandable sections, and animated streak-freeze inventory.
-- Daily passages advance on the learner's local date. AI generation is implemented but disabled pending spending approval; built-in readings rotate for each level.
+- Daily passages advance on the learner's local date. The owner approved daily AI generation within Zaban's existing $5/month app-wide budget, and it is enabled. The first eligible Explore visit triggers generation for all three levels. Built-in readings rotate when there is no generated set.
 - 46 unit/SQL tests, 3 preview browser tests, mobile WebKit checks with mocked cloud data, production build, and API typecheck passed.

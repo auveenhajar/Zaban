@@ -11,7 +11,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   Your Profile groups progress, goal, name, shop, and reminders into collapsible sections.
 - The reader changes passages on the learner's local date. Its authenticated API can generate and
   share one set of three bilingual readings per date, with a server-only claim and budget reservation.
-  Paid generation is off pending approval; built-in passages rotate in the meantime.
+  The owner approved paid daily reading generation within Zaban's existing $5/month app-wide
+  budget, and `ZABAN_DAILY_READINGS_ENABLED` is on. The first eligible Explore visit triggers that
+  date's generation. Built-in passages rotate when no generated set is available.
 - Verification: 46 unit/SQL tests, 3 preview browser tests, production build, and `zaban-api` Deno
   typecheck passed. Mobile WebKit at 320px and 390px checked reader layout and translation,
   preference saves, freeze availability and purchase, and reminders layout with mocked cloud data.
