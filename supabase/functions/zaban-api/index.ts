@@ -1,23 +1,15 @@
-// Authenticated beta server. AI content generation is implemented but disabled until
-// OPENAI_API_KEY + ZABAN_TEXT_MODEL secrets are set and a budget is reserved; it fails closed.
-// Deploy only after validation of hosted Auth and redirect settings.
+// Authenticated beta server. AI requests require a configured model and a budget reservation.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
-import { fresh, reviewKey, dateKey, shiftDay, type State } from '../_shared/engine.ts';
+import { fresh, dateKey, shiftDay, streak, type State } from '../_shared/engine.ts';
 import { readingForDay, readingLevels, type DailyReadings } from '../_shared/content.ts';
 import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
 import {
-  buildPrompt,
   buildDailyReadingPrompt,
   buildWordPrompt,
-  estimateCents,
   estimateLookupCents,
-  generationRequest,
-  mergeGenerated,
-  parseGenerated,
   parseDailyReadings,
   parseWordLookup,
 } from '../_shared/generate.ts';
-import { beginPlan, planDaily } from '../_shared/planner.ts';
 const url = Deno.env.get('SUPABASE_URL')!;
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const origin = Deno.env.get('ZABAN_APP_ORIGIN') || 'https://auveenhajar.github.io';
@@ -34,10 +26,6 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 // AI content generation is opt-in and fail-closed: it only runs when both a key and a
 // model are configured as Edge secrets AND the user's budget reservation succeeds.
 const aiConfigured = !!(Deno.env.get('OPENAI_API_KEY') && Deno.env.get('ZABAN_TEXT_MODEL'));
-const aiInfo = (profile: { monthly_limit_cents: number }) => ({
-  configured: aiConfigured,
-  budget_cents: profile.monthly_limit_cents,
-});
 // Web Push: the public key is shared with the client so learners can subscribe in-app.
 const pushInfo = { publicKey: Deno.env.get('VAPID_PUBLIC_KEY') ?? null };
 async function openAiRequest(
@@ -46,7 +34,8 @@ async function openAiRequest(
   system: string,
   user: string,
   responseFormat: unknown,
-  maxCompletionTokens?: number,
+  reservation: string,
+  maxCompletionTokens: number,
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -73,6 +62,19 @@ async function openAiRequest(
       throw err;
     }
     const data = await res.json();
+    const usage = data?.usage;
+    if (Number.isInteger(usage?.prompt_tokens) && Number.isInteger(usage?.completion_tokens)) {
+      const { error } = await admin
+        .from('ai_usage')
+        .update({
+          model: typeof data.model === 'string' ? data.model : model,
+          input_tokens: usage.prompt_tokens,
+          cached_input_tokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+          output_tokens: usage.completion_tokens,
+        })
+        .eq('id', reservation);
+      if (error) console.error('Could not record AI token usage', error.code);
+    }
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('The AI returned an empty response.');
     return JSON.parse(content);
@@ -81,16 +83,28 @@ async function openAiRequest(
   }
 }
 // Note: no temperature is sent — reasoning models reject non-default values.
-async function callOpenAiJson(key: string, model: string, system: string, user: string, schema: unknown) {
+async function callOpenAiJson(
+  key: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: unknown,
+  reservation: string,
+) {
   try {
-    return await openAiRequest(key, model, system, user, {
-      type: 'json_schema',
-      json_schema: { name: 'zaban', strict: true, schema },
-    });
+    return await openAiRequest(
+      key,
+      model,
+      system,
+      user,
+      { type: 'json_schema', json_schema: { name: 'zaban', strict: true, schema } },
+      reservation,
+      1024,
+    );
   } catch (e) {
     // Some models do not accept json_schema; retry once in plain JSON mode.
     if ((e as { status?: number }).status === 400)
-      return await openAiRequest(key, model, system, user, { type: 'json_object' });
+      return await openAiRequest(key, model, system, user, { type: 'json_object' }, reservation, 1024);
     throw e;
   }
 }
@@ -129,6 +143,12 @@ Deno.serve(async (req) => {
     }
   }
   if (profile?.status !== 'active') return json({ error: 'Inactive account' }, 403);
+  let canManageLearners = false;
+  if (profile.role === 'admin') {
+    const { data, error } = await admin.rpc('zaban_is_owner', { p_user: user.id });
+    canManageLearners = !error && data === true;
+  }
+  const clientProfile = { ...profile, can_manage_learners: canManageLearners };
   try {
     const raw = await req.text();
     if (raw.length > 9000) return json({ error: 'Request too large' }, 413);
@@ -173,8 +193,7 @@ Deno.serve(async (req) => {
       }
       if (action === 'me')
         return json({
-          profile,
-          ai: aiInfo(profile),
+          profile: clientProfile,
           push: pushInfo,
           state: row.state,
           revision: row.revision,
@@ -188,7 +207,7 @@ Deno.serve(async (req) => {
         throw e;
       }
       if (next === state)
-        return json({ profile, ai: aiInfo(profile), push: pushInfo, state, revision: row.revision });
+        return json({ profile: clientProfile, push: pushInfo, state, revision: row.revision });
       const { data: saved, error: writeError } = await admin
         .from('learner_state')
         .update({ state: next, revision: row.revision + 1, updated_at: new Date().toISOString() })
@@ -199,8 +218,7 @@ Deno.serve(async (req) => {
       if (writeError) return json({ error: 'Could not save progress' }, 503);
       if (!saved) return json({ error: 'Progress changed on another device. Refresh and resume.' }, 409);
       return json({
-        profile,
-        ai: aiInfo(profile),
+        profile: clientProfile,
         push: pushInfo,
         state: saved.state,
         revision: saved.revision,
@@ -241,9 +259,10 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (claimError || !claim) return json({ day, readings: null });
 
-      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai', {
+      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai_usage', {
         p_user: user.id,
         p_cents: 4,
+        p_purpose: 'daily_readings',
       });
       if (reserveError || !reservation) {
         // Another learner with budget can try later. No provider request was made.
@@ -258,6 +277,7 @@ Deno.serve(async (req) => {
           system,
           prompt,
           { type: 'json_schema', json_schema: { name: 'daily_readings', strict: true, schema } },
+          reservation,
           1800,
         );
         const passages = parseDailyReadings(raw, previous);
@@ -273,84 +293,6 @@ Deno.serve(async (req) => {
       }
       return json({ day, readings: null });
     }
-    if (action === 'generate') {
-      if (!aiConfigured) return json({ error: 'AI integration not configured' }, 503);
-      let { data: row, error } = await admin
-        .from('learner_state')
-        .select('state,revision')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (error || !row) return json({ error: 'Progress unavailable' }, 503);
-      const state = row.state as State;
-      const spec = generationRequest(state);
-      const estimate = estimateCents(spec);
-      // Reserve budget atomically before any provider call; the reservation counts against
-      // the cap even if reconciliation is deferred, so we never under-count.
-      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai', {
-        p_user: user.id,
-        p_cents: estimate,
-      });
-      if (reserveError || !reservation) return json({ error: 'AI budget unavailable' }, 503);
-      try {
-        const { system, user: prompt, schema } = buildPrompt(spec);
-        const raw = await callOpenAiJson(
-          Deno.env.get('OPENAI_API_KEY')!,
-          Deno.env.get('ZABAN_TEXT_MODEL')!,
-          system,
-          prompt,
-          schema,
-        );
-        const existing = [
-          ...Object.values(state.reviews).map((r) => r.skill + ':' + r.concept),
-          ...(state.generated ?? []).map(reviewKey),
-        ];
-        const exercises = parseGenerated(spec, raw, existing);
-        const merged = mergeGenerated(state, exercises);
-        if (merged === state)
-          return json({
-            profile,
-            ai: aiInfo(profile),
-            push: pushInfo,
-            state,
-            revision: row.revision,
-            generated: 0,
-          });
-        // Rebuild an unstarted session so freshly generated material appears immediately instead of
-        // waiting for the next session. A session that has already progressed is left untouched.
-        let result = merged;
-        const pending = merged.pendingSession;
-        if (pending && pending.sessionId && (pending.cursor ?? 0) === 0) {
-          const day = pending.createdDay ?? dateKey(new Date(), merged.prefs.timezone);
-          result = {
-            ...merged,
-            pendingSession: beginPlan(
-              planDaily({ ...merged, pendingSession: undefined }),
-              pending.sessionId,
-              day,
-            ),
-          };
-        }
-        const { data: saved, error: writeError } = await admin
-          .from('learner_state')
-          .update({ state: result, revision: row.revision + 1, updated_at: new Date().toISOString() })
-          .eq('user_id', user.id)
-          .eq('revision', row.revision)
-          .select('state,revision')
-          .maybeSingle();
-        if (writeError || !saved) return json({ error: 'Could not save generated content' }, 409);
-        return json({
-          profile,
-          ai: aiInfo(profile),
-          push: pushInfo,
-          state: saved.state,
-          revision: saved.revision,
-          generated: exercises.length,
-        });
-      } catch (e) {
-        await admin.from('ai_usage').delete().eq('id', reservation);
-        return json({ error: e instanceof Error ? e.message : 'Content generation failed' }, 503);
-      }
-    }
     if (action === 'lookup') {
       if (!aiConfigured) return json({ error: 'AI integration not configured' }, 503);
       const en = String(body.en || '').trim();
@@ -362,9 +304,10 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error || !row) return json({ error: 'Progress unavailable' }, 503);
       const state = row.state as State;
-      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai', {
+      const { data: reservation, error: reserveError } = await admin.rpc('reserve_ai_usage', {
         p_user: user.id,
         p_cents: estimateLookupCents(),
+        p_purpose: 'word_lookup',
       });
       if (reserveError || !reservation) return json({ error: 'AI budget unavailable' }, 503);
       try {
@@ -375,6 +318,7 @@ Deno.serve(async (req) => {
           system,
           prompt,
           schema,
+          reservation,
         );
         const parsed = parseWordLookup(raw);
         if (!parsed) throw new Error('unusable response');
@@ -383,8 +327,7 @@ Deno.serve(async (req) => {
           : { ...state, words: [...state.words, { fa: parsed.fa, en: parsed.en }] };
         if (merged === state)
           return json({
-            profile,
-            ai: aiInfo(profile),
+            profile: clientProfile,
             push: pushInfo,
             state,
             revision: row.revision,
@@ -399,15 +342,14 @@ Deno.serve(async (req) => {
           .maybeSingle();
         if (writeError || !saved) return json({ error: 'Could not save the word' }, 409);
         return json({
-          profile,
-          ai: aiInfo(profile),
+          profile: clientProfile,
           push: pushInfo,
           state: saved.state,
           revision: saved.revision,
           word: parsed,
         });
       } catch (e) {
-        await admin.from('ai_usage').delete().eq('id', reservation);
+        // A provider call may have been billed even if its output could not be used.
         return json({ error: e instanceof Error ? e.message : 'Could not look up that word' }, 503);
       }
     }
@@ -428,16 +370,29 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (action === 'accounts') {
-      if (profile.role !== 'admin') return json({ error: 'Administrator required' }, 403);
-      const { data, error } = await admin
-        .from('profiles')
-        .select('id,name,role,status,monthly_limit_cents')
-        .order('created_at');
-      if (error) return json({ error: 'Cannot load accounts' }, 503);
-      return json({ accounts: data });
+      if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
+      const now = new Date();
+      const month = body.month ?? now.toISOString().slice(0, 7);
+      if (typeof month !== 'string' || !/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))
+        return json({ error: 'Choose a valid reporting month' }, 400);
+      const pageSize = 200;
+      const accounts = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await admin
+          .rpc('zaban_learner_report', { p_owner: user.id, p_month: `${month}-01` })
+          .order('name')
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+        if (error) return json({ error: 'Cannot load accounts' }, 503);
+        for (const { streak_state, ...learner } of data) {
+          accounts.push({ ...learner, streak: streak_state ? streak(streak_state, now) : 0 });
+        }
+        if (data.length < pageSize) break;
+      }
+      return json({ accounts, month });
     }
     if (action === 'invite') {
-      if (profile.role !== 'admin') return json({ error: 'Administrator required' }, 403);
+      if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
       const email = String(body.email || '')
           .trim()
           .toLowerCase(),
@@ -465,7 +420,7 @@ Deno.serve(async (req) => {
       return json({ invite_url: data.properties.action_link, user_id: data.user.id });
     }
     if (action === 'account_status') {
-      if (profile.role !== 'admin') return json({ error: 'Administrator required' }, 403);
+      if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
       if (
         !['active', 'suspended'].includes(body.status) ||
         typeof body.user_id !== 'string' ||
@@ -476,7 +431,6 @@ Deno.serve(async (req) => {
         .from('profiles')
         .update({ status: body.status })
         .eq('id', body.user_id)
-        .eq('role', 'learner')
         .select('id')
         .maybeSingle();
       if (error || !data) return json({ error: 'Account not found' }, 404);

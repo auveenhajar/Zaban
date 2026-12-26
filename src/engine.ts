@@ -137,7 +137,9 @@ export function record(
     xp: s.xp + (correct ? (assisted ? 2 : 10) : 0),
   };
 }
-export const qualified = (s: State, day: string) => (s.activity[day] || 0) >= s.prefs.goal;
+type StreakState = Pick<State, 'activity' | 'frozen'> & { prefs: Pick<Prefs, 'goal' | 'timezone'> };
+export const qualified = (s: Pick<StreakState, 'activity' | 'prefs'>, day: string) =>
+  (s.activity[day] || 0) >= s.prefs.goal;
 export function complete(
   s: State,
   lessonId: string,
@@ -173,7 +175,7 @@ export function complete(
     gems: s.gems + 5,
   };
 }
-export function streak(s: State, now = new Date()) {
+export function streak(s: StreakState, now = new Date()) {
   // A day counts toward the streak only once the daily goal is met (or a freeze covers it).
   let d = dateKey(now, s.prefs.timezone);
   if (!qualified(s, d) && !s.frozen.includes(d)) d = shiftDay(d, -1);

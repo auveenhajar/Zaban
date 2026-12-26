@@ -67,7 +67,7 @@ import {
   type PlannedPractice,
   type Result,
 } from './planner';
-import { initialAuthLink, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
+import { initialAuthLink, supabase, cloudCall, type CloudState } from './cloud';
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
@@ -157,6 +157,238 @@ function ProfileSection({ title, children }: { title: string; children: React.Re
   );
 }
 
+type Usage = {
+  purpose: 'legacy' | 'word_lookup' | 'daily_readings';
+  model: string | null;
+  requests: number;
+  metered_requests: number;
+  input_tokens: number | null;
+  cached_input_tokens: number | null;
+  output_tokens: number | null;
+  reserved_cents: number;
+  actual_cents: number | null;
+};
+type LearnerReport = {
+  month: string;
+  accounts: Array<{
+    id: string;
+    name: string;
+    status: 'active' | 'suspended';
+    streak: number;
+    monthly_limit_cents: number;
+    usage: Usage[];
+  }>;
+};
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const usageLabels = {
+  word_lookup: 'Vocabulary lookups',
+  daily_readings: 'Shared daily readings (app-wide)',
+  legacy: 'Historical usage (unclassified)',
+};
+
+function ManageLearners() {
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [report, setReport] = useState<LearnerReport | null>(null);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [inviteLink, setInviteLink] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    void cloudCall<LearnerReport>({ action: 'accounts', month })
+      .then((result) => {
+        if (active) setReport(result);
+      })
+      .catch((e) => {
+        if (active) setLoadError(String(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [month, refreshCount]);
+
+  async function createInvitation(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    setBusy(true);
+    setActionError('');
+    setInviteLink('');
+    setCopied(false);
+    try {
+      const result = await cloudCall<{ invite_url: string }>({
+        action: 'invite',
+        name: fields.get('name'),
+        email: fields.get('email'),
+        budget_cents: Number(fields.get('budget_cents')),
+      });
+      setInviteLink(result.invite_url);
+      form.reset();
+      setRefreshCount((count) => count + 1);
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeStatus(id: string, status: 'active' | 'suspended') {
+    setBusy(true);
+    setActionError('');
+    try {
+      await cloudCall({ action: 'account_status', user_id: id, status });
+      setReport(
+        (current) =>
+          current && {
+            ...current,
+            accounts: current.accounts.map((learner) =>
+              learner.id === id ? { ...learner, status } : learner,
+            ),
+          },
+      );
+      setRefreshCount((count) => count + 1);
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const learners = report?.month === month ? report.accounts : [];
+  return (
+    <>
+      <h1>Manage Learners</h1>
+      <ProfileSection title="Add Learners">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void createInvitation(e.currentTarget);
+          }}
+        >
+          <label>
+            Name
+            <input name="name" maxLength={80} required />
+          </label>
+          <label>
+            Invitation Email
+            <input name="email" type="email" maxLength={254} required />
+          </label>
+          <label>
+            Monthly AI limit (US cents)
+            <input name="budget_cents" type="number" min={0} max={10000} defaultValue={0} required />
+          </label>
+          <p className="profile-help">Leave at 0 to keep paid AI requests disabled for this learner.</p>
+          <button className="primary" disabled={busy}>
+            Create invitation
+          </button>
+        </form>
+        {inviteLink && (
+          <>
+            <p className="profile-help">Share this private, single-use link with the intended learner.</p>
+            <Button
+              secondary
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(inviteLink)
+                  .then(() => setCopied(true))
+                  .catch(() => setActionError('Could not copy the invitation link.'))
+              }
+            >
+              {copied ? 'Invitation link copied' : 'Copy invitation link'}
+            </Button>
+          </>
+        )}
+      </ProfileSection>
+      {actionError && (
+        <p className="error" role="alert">
+          {actionError}
+        </p>
+      )}
+      <section className="panel learner-report">
+        <h2>Learners</h2>
+        <label>
+          OpenAI usage month (UTC)
+          <input
+            type="month"
+            defaultValue={month}
+            placeholder="YYYY-MM"
+            max={new Date().toISOString().slice(0, 7)}
+            onChange={(e) => {
+              if (/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(e.target.value)) setMonth(e.target.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.value = month;
+            }}
+          />
+        </label>
+        <p className="profile-help">
+          Tokens are reported by model when available. Reservations are budget estimates, not charges. Shared
+          readings are app-wide usage.
+        </p>
+        {loadError && (
+          <p className="error" role="alert">
+            {loadError}
+          </p>
+        )}
+        {loading && !learners.length && <p role="status">Loading learners…</p>}
+        {!loading && !loadError && !learners.length && <p>No learners yet.</p>}
+        {learners.map((learner) => (
+          <article className="learner-row" key={learner.id}>
+            <div className="learner-heading">
+              <div>
+                <h3>{learner.name}</h3>
+                <p className="profile-help">
+                  {learner.status === 'active' ? 'Active' : 'Disabled'} · {learner.streak}{' '}
+                  {learner.streak === 1 ? 'day' : 'days'} in a row
+                </p>
+              </div>
+              <Button
+                secondary
+                disabled={busy || loading}
+                onClick={() =>
+                  void changeStatus(learner.id, learner.status === 'active' ? 'suspended' : 'active')
+                }
+              >
+                {learner.status === 'active' ? 'Disable Account' : 'Reactivate Account'}
+              </Button>
+            </div>
+            <p className="profile-help">Monthly AI limit: {usd.format(learner.monthly_limit_cents / 100)}</p>
+            {learner.usage.length === 0 && <p className="profile-help">No usage recorded this month.</p>}
+            {learner.usage.map((usage) => (
+              <div className="learner-usage" key={`${usage.purpose}:${usage.model ?? ''}`}>
+                <strong>{usageLabels[usage.purpose]}</strong>
+                {usage.model && <p>{usage.model}</p>}
+                <p>
+                  {usage.requests} {usage.requests === 1 ? 'request' : 'requests'} recorded
+                </p>
+                {usage.metered_requests > 0 && (
+                  <p>
+                    Input: {usage.input_tokens?.toLocaleString()} (
+                    {usage.cached_input_tokens?.toLocaleString() ?? '0'} cached)
+                    {' · '}Output: {usage.output_tokens?.toLocaleString()} tokens
+                  </p>
+                )}
+                {usage.metered_requests < usage.requests && <p>Some requests have no token data.</p>}
+                <p>
+                  Reserved: {usd.format(usage.reserved_cents / 100)} · Recorded cost:{' '}
+                  {usage.actual_cents === null ? 'unavailable' : usd.format(usage.actual_cents / 100)}
+                </p>
+              </div>
+            ))}
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+
 export function CloudApp() {
   const [auth, setAuth] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
@@ -171,10 +403,6 @@ export function CloudApp() {
     [tab, setTab] = useState('Home'),
     [word, setWord] = useState(''),
     [meaning, setMeaning] = useState(''),
-    [inviteName, setInviteName] = useState(''),
-    [inviteEmail, setInviteEmail] = useState(''),
-    [inviteLink, setInviteLink] = useState(''),
-    [people, setPeople] = useState<CloudProfile[]>([]),
     [openLevel, setOpenLevel] = useState(''),
     [revealedByLevel, setRevealedByLevel] = useState<Record<string, string>>({}),
     [readerNow, setReaderNow] = useState(() => new Date()),
@@ -299,18 +527,7 @@ export function CloudApp() {
     setBusy(true);
     setError('');
     try {
-      let next = await command({ action: 'start', session_id: id() });
-      if (
-        next.state.pendingSession?.generationNeeded &&
-        next.ai?.configured &&
-        (next.ai.budget_cents ?? 0) > 0
-      ) {
-        try {
-          next = await command({ action: 'generate' });
-        } catch {
-          /* generation is optional and must never block practice */
-        }
-      }
+      const next = await command({ action: 'start', session_id: id() });
       if (!next.state.pendingSession) throw new Error('No practice available');
       setRunner(next.state.pendingSession);
     } catch (e) {
@@ -356,14 +573,6 @@ export function CloudApp() {
       setError(e instanceof Error ? e.message : 'Could not sign in');
     } finally {
       setBusy(false);
-    }
-  }
-  async function loadPeople() {
-    try {
-      const r = await cloudCall<{ accounts: CloudProfile[] }>({ action: 'accounts' });
-      setPeople(r.accounts);
-    } catch (e) {
-      setError(String(e));
     }
   }
   // Legacy times at or after the cutoff need a new selection.
@@ -437,9 +646,6 @@ export function CloudApp() {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    if (tab === 'Admin' && cloud?.profile.role === 'admin') void loadPeople();
-  }, [tab, cloud?.profile.id]);
   const readingDay = cloud ? dateKey(readerNow, cloud.state.prefs.timezone) : '';
   useEffect(() => {
     if (tab !== 'Explore') return;
@@ -693,7 +899,7 @@ export function CloudApp() {
               </button>
             ))}
         </nav>
-        {profile.role === 'admin' && (
+        {profile.can_manage_learners && (
           <button className="admin-nav" onClick={() => setTab('Admin')}>
             <Settings />
             Admin
@@ -1062,143 +1268,16 @@ export function CloudApp() {
               </div>
             </ProfileSection>
             <ProfileSection title="Account Settings">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void supabase!.auth.updateUser({ password: newPassword }).then(({ error: e }) => {
-                    if (e) setError(e.message);
-                    else {
-                      setNewPassword('');
-                      setError('Password updated.');
-                    }
-                  });
-                }}
-              >
-                <label>
-                  Set or change password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={10}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                </label>
-                <button className="secondary">Save password</button>
-              </form>
-              {forgotPasswordLink}
+              <a className="primary reset-password-link" href={forgotPasswordHash}>
+                Reset Password
+              </a>
             </ProfileSection>
             <button className="signout-button profile-signout" onClick={signOut}>
               <LogOut size={18} /> Sign Out
             </button>
           </>
         )}
-        {tab === 'Admin' && profile.role === 'admin' && (
-          <>
-            <h1>Manage learners</h1>
-            <div className="panel">
-              <h2>Content generation</h2>
-              <p className="muted">
-                Generate a batch of AI exercises for your weakest skill. Uses AI budget; items are marked
-                unreviewed and appear in your next session.
-              </p>
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError('');
-                  void command({ action: 'generate' })
-                    .then((r) => {
-                      const g = (r as CloudState & { generated?: number }).generated ?? 0;
-                      setError(
-                        g
-                          ? 'Generated ' + g + ' new exercises. They will appear in your next session.'
-                          : 'No new exercises were generated.',
-                      );
-                    })
-                    .catch((e) => setError(String(e)))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                Generate sample content
-              </Button>
-            </div>
-            <form
-              className="panel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setBusy(true);
-                setError('');
-                void cloudCall<{ invite_url: string }>({
-                  action: 'invite',
-                  email: inviteEmail,
-                  name: inviteName,
-                  budget_cents: 0,
-                })
-                  .then((r) => {
-                    setInviteLink(r.invite_url);
-                    setInviteEmail('');
-                    setInviteName('');
-                    void loadPeople();
-                  })
-                  .catch((x) => setError(String(x)))
-                  .finally(() => setBusy(false));
-              }}
-            >
-              <label>
-                Name
-                <input value={inviteName} onChange={(e) => setInviteName(e.target.value)} required />
-              </label>
-              <label>
-                Invitation email
-                <input
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  required
-                />
-              </label>
-              <button className="primary" disabled={busy}>
-                Create invitation
-              </button>
-            </form>
-            {inviteLink && (
-              <div className="panel">
-                <p>Private single-use invitation link. Share only with the intended learner.</p>
-                <Button secondary onClick={() => void navigator.clipboard.writeText(inviteLink)}>
-                  Copy invitation link
-                </Button>
-              </div>
-            )}
-            {people.map((p) => (
-              <div className="word-row" key={p.id}>
-                <div>
-                  <strong>{p.name}</strong>
-                  <small>
-                    {p.role} · {p.status}
-                  </small>
-                </div>
-                {p.role !== 'admin' && (
-                  <Button
-                    secondary
-                    onClick={() =>
-                      void cloudCall({
-                        action: 'account_status',
-                        user_id: p.id,
-                        status: p.status === 'active' ? 'suspended' : 'active',
-                      })
-                        .then(loadPeople)
-                        .catch((x) => setError(String(x)))
-                    }
-                  >
-                    {p.status === 'active' ? 'Suspend' : 'Reactivate'}
-                  </Button>
-                )}
-              </div>
-            ))}
-          </>
-        )}
+        {tab === 'Admin' && profile.can_manage_learners && <ManageLearners />}
       </main>
       <div className="bottom-nav">
         {nav
@@ -1209,7 +1288,7 @@ export function CloudApp() {
               {n}
             </button>
           ))}
-        {profile.role === 'admin' && (
+        {profile.can_manage_learners && (
           <button onClick={() => setTab('Admin')}>
             <Settings size={22} />
             Admin

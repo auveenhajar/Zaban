@@ -778,6 +778,46 @@ form:not(.inline-form) {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
+.reset-password-link {
+  justify-content: center;
+  text-decoration: none;
+}
+.learner-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.learner-report h2 {
+  margin-bottom: 0;
+}
+.learner-row {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+.learner-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.learner-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.learner-usage {
+  background: #f5f6f1;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.learner-usage strong {
+  color: var(--ink);
+}
 .save-persian-name:disabled {
   background: #e3e6dd;
   color: #59665b;

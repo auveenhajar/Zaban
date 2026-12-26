@@ -18,7 +18,6 @@ export type PlannedPractice = {
   results?: Result[];
   elapsedMs?: number;
   createdDay?: string;
-  generationNeeded?: boolean;
   reasons?: Record<string, 'placement' | 'due' | 'saved' | 'weak' | 'new' | 'maintenance'>;
 };
 const all = () => lessons.flatMap((l) => l.exercises);
@@ -232,9 +231,6 @@ export function planDaily(s: State, now = new Date()): PlannedPractice {
     exercises: ordered,
     adaptive: true,
     reasons,
-    // Signal for a content top-up. Keep roughly two sessions of unseen material in reserve so
-    // the learner never hits a wall of pure maintenance.
-    generationNeeded: eligible.length < Math.max(limit * 2, 12),
   };
 }
 export function beginPlan(plan: PlannedPractice, sessionId: string, day: string): PlannedPractice {

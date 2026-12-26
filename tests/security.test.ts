@@ -107,4 +107,53 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
     ).toEqual([{ claimed: false }]);
     await db.exec('reset role');
   });
+  it('limits the learner report to the claimed owner and separates usage by month and purpose', async () => {
+    const owner = '33333333-3333-4333-8333-333333333333';
+    await db.exec('reset role');
+    await db.query("update public.profiles set role='admin' where id=$1", [u1]);
+    await db.query(
+      `insert into public.ai_usage
+         (user_id,month,reserved_cents,purpose,model,input_tokens,cached_input_tokens,output_tokens)
+       values ($1,'2026-11-01',1,'word_lookup','test-model',200,50,20),
+              ($1,'2026-11-01',4,'daily_readings','test-model',300,0,100),
+              ($1,'2026-10-01',1,'legacy',null,null,null,null)`,
+      [u2],
+    );
+    const report = 'select id,status,usage from public.zaban_learner_report($1,$2) order by id';
+    await as(u1);
+    expect((await db.query('select name from public.profiles')).rows).toEqual([{ name: 'One' }]);
+    await expect(db.query(report, [owner, '2026-11-01'])).rejects.toThrow();
+    await as(owner);
+    expect((await db.query('select id from public.profiles')).rows).toHaveLength(3);
+    await expect(db.query(report, [owner, '2026-11-01'])).rejects.toThrow();
+    await db.exec('reset role; set role service_role');
+    expect((await db.query(report, [u1, '2026-11-01'])).rows).toEqual([]);
+    expect((await db.query(report, [owner, '2026-11-01'])).rows).toEqual([
+      { id: u1, status: 'active', usage: [] },
+      {
+        id: u2,
+        status: 'suspended',
+        usage: [
+          expect.objectContaining({ purpose: 'daily_readings', input_tokens: 300, reserved_cents: 4 }),
+          expect.objectContaining({
+            purpose: 'word_lookup',
+            model: 'test-model',
+            requests: 1,
+            input_tokens: 200,
+            cached_input_tokens: 50,
+            output_tokens: 20,
+            actual_cents: null,
+          }),
+        ],
+      },
+    ]);
+    const tagged = await db.query<{ id: string }>(
+      "select public.reserve_ai_usage($1,1,'word_lookup') as id",
+      [u1],
+    );
+    expect(
+      (await db.query('select purpose from public.ai_usage where id=$1', [tagged.rows[0].id])).rows,
+    ).toEqual([{ purpose: 'word_lookup' }]);
+    await db.exec('reset role');
+  });
 });

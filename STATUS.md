@@ -75,3 +75,9 @@ This section supersedes earlier contradictory milestone status.
 
 - Supabase email password recovery is available from Sign In and Account Settings. Hosted Auth has the exact live redirect URL; WebKit exercised valid and expired recovery links against a mocked Auth API.
 - Fixed the expanded reader background and spacing above mobile navigation. Profile Sign Out is full-width, and Save Name becomes active only for a changed Persian name.
+
+## Owner-only learner management — 2026-12-26
+
+- Account Settings has one Reset Password button. Manage Learners has collapsible invitations and displays learners, streaks, monthly OpenAI usage, and account access controls.
+- Access is restricted to the claimed owner in both the API and database. Usage shows per-model token counts for new requests, with shared and historical usage labeled separately. Reservations are estimates; actual invoice reconciliation is not implemented.
+- Exercise generation was removed; existing saved exercises, daily readings, and vocabulary lookup remain available.

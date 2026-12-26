@@ -5,6 +5,21 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Owner-only learner management (2026-12-26)
+
+- Account Settings has one Reset Password button. Manage Learners contains an Add Learners dropdown,
+  a roster with current streaks and enable/disable controls, and monthly OpenAI usage by model and purpose.
+- The server and DB authorize management against the single claimed owner identity, not merely a role.
+  Hosted read-only checks found one active claimed owner and no other accounts before rollout.
+- New requests record provider-reported tokens; historical rows without tokens are labeled unclassified.
+  Shared readings are labeled app-wide. Budget reservations are displayed separately from recorded costs;
+  the report does not calculate invoices.
+- Manual and automatic exercise generation were removed. Previously saved exercises, vocabulary lookup,
+  and daily reading generation remain available.
+- Verification: 39 unit/SQL tests, 3 preview browser tests, the production build, and both Deno
+  typechecks passed. Mobile WebKit with mocked cloud data tested owner-only navigation, invitations,
+  status changes, month filtering, token display, and the single password-reset button.
+
 ## Account recovery and mobile layout (2026-12-26)
 
 - **Forgot Password?** on cloud Sign In and under **Account Settings** opens an email form and uses
