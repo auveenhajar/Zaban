@@ -78,7 +78,16 @@ describe('learning engine', () => {
     expect(reminderSlot(p, t, 0)).toBe(0);
     expect(reminderSlot(p, t, 20)).toBeNull();
     expect(reminderSlot(p, t, 0, [0])).toBeNull();
-    expect(reminderSlot({ ...p, quietStart: '16:00', quietEnd: '08:00' }, t, 0)).toBeNull();
+  });
+  it('sends a standard 11:30 PM last call and never runs past it', () => {
+    const p = { ...fresh().prefs, timezone: 'UTC', reminders: true, time: '23:00', goal: 20 };
+    expect(reminderSlot(p, new Date('2026-12-25T23:30:00Z'), 0)).toBe(3);
+    // A follow-up that would cross the cutoff simply never fires.
+    expect(
+      reminderSlot({ ...p, time: '23:20', follow1: 60, follow2: 120 }, new Date('2026-12-26T00:30:00Z'), 0),
+    ).toBeNull();
+    // No last call once the goal is met.
+    expect(reminderSlot(p, new Date('2026-12-25T23:30:00Z'), 20)).toBeNull();
   });
   it('fails budget reservation if over limit or malformed', () => {
     expect(reserveBudget(100, 20, 10, 130)).toBe(true);

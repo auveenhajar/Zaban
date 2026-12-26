@@ -97,7 +97,12 @@ export function CloudApp() {
       return { day: '', levels: [] };
     }),
     [adding, setAdding] = useState(false),
-    [removing, setRemoving] = useState('');
+    [removing, setRemoving] = useState(''),
+    [pushSubscribed, setPushSubscribed] = useState<boolean | null>(null),
+    [reminderOpen, setReminderOpen] = useState(false),
+    [timeDraft, setTimeDraft] = useState(''),
+    [f1Draft, setF1Draft] = useState(120),
+    [f2Draft, setF2Draft] = useState(240);
   const userId = useRef<string | null>(null);
   const [passwordSetup, setPasswordSetup] = useState(
     () =>
@@ -243,6 +248,24 @@ export function CloudApp() {
       setError(String(e));
     }
   }
+  // Seed the reminder draft fields once the account loads.
+  useEffect(() => {
+    if (!cloud) return;
+    setTimeDraft(cloud.state.prefs.time);
+    setF1Draft(cloud.state.prefs.follow1);
+    setF2Draft(cloud.state.prefs.follow2);
+  }, [cloud?.profile.id]);
+  // Detect whether this device already has a push subscription.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      setPushSubscribed(false);
+      return;
+    }
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setPushSubscribed(!!sub))
+      .catch(() => setPushSubscribed(false));
+  }, []);
   async function enablePush() {
     setError('');
     setBusy(true);
@@ -258,9 +281,11 @@ export function CloudApp() {
         applicationServerKey: urlBase64ToUint8Array(cloud.push.publicKey),
       });
       await cloudCall({ action: 'push_subscribe', subscription: subscription.toJSON() });
-      setError('Notifications enabled on this device.');
+      setPushSubscribed(true);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -275,9 +300,20 @@ export function CloudApp() {
         await cloudCall({ action: 'push_unsubscribe', endpoint: subscription.endpoint }).catch(() => {});
         await subscription.unsubscribe();
       }
-      setError('Notifications turned off on this device.');
+      setPushSubscribed(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveReminders() {
+    setBusy(true);
+    setError('');
+    try {
+      await command({ action: 'reminders', time: timeDraft, follow1: f1Draft, follow2: f2Draft });
+    } catch (e) {
+      setError(String(e));
     } finally {
       setBusy(false);
     }
@@ -776,69 +812,113 @@ export function CloudApp() {
             </div>
             <div className="panel">
               <h2>Daily reminders</h2>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={s.prefs.reminders}
-                  onChange={(e) =>
-                    void command({ action: 'reminders', reminders: e.target.checked }).catch((x) =>
-                      setError(String(x)),
-                    )
-                  }
-                />{' '}
-                Remind me to practice
-              </label>
-              <label>
-                Reminder time
-                <input
-                  type="time"
-                  defaultValue={s.prefs.time}
-                  onBlur={(e) =>
-                    void command({ action: 'reminders', time: e.target.value }).catch((x) =>
-                      setError(String(x)),
-                    )
-                  }
-                />
-              </label>
-              <label>
-                First follow-up (minutes later)
-                <input
-                  type="number"
-                  min={15}
-                  max={720}
-                  defaultValue={s.prefs.follow1}
-                  onBlur={(e) =>
-                    void command({ action: 'reminders', follow1: Number(e.target.value) }).catch((x) =>
-                      setError(String(x)),
-                    )
-                  }
-                />
-              </label>
-              <label>
-                Second follow-up (minutes later)
-                <input
-                  type="number"
-                  min={16}
-                  max={1440}
-                  defaultValue={s.prefs.follow2}
-                  onBlur={(e) =>
-                    void command({ action: 'reminders', follow2: Number(e.target.value) }).catch((x) =>
-                      setError(String(x)),
-                    )
-                  }
-                />
-              </label>
-              <div className="inline-form">
-                <Button disabled={busy} onClick={() => void enablePush()}>
-                  Enable on this device
-                </Button>
-                <Button secondary disabled={busy} onClick={() => void disablePush()}>
-                  Turn off
-                </Button>
-              </div>
-              <p className="muted">
-                On iPhone, add Zaban to your Home Screen first, then enable notifications here.
-              </p>
+              {pushSubscribed ? (
+                <>
+                  <p className="muted">Notifications are on for this device. Reminder at {s.prefs.time}.</p>
+                  <label>
+                    Reminder time
+                    <input
+                      type="time"
+                      max="23:30"
+                      value={timeDraft}
+                      onChange={(e) => setTimeDraft(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    First follow-up (minutes later)
+                    <input
+                      type="number"
+                      min={15}
+                      max={720}
+                      value={f1Draft}
+                      onChange={(e) => setF1Draft(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Second follow-up (minutes later)
+                    <input
+                      type="number"
+                      min={16}
+                      max={1440}
+                      value={f2Draft}
+                      onChange={(e) => setF2Draft(Number(e.target.value))}
+                    />
+                  </label>
+                  <div className="inline-form">
+                    <Button
+                      disabled={
+                        busy ||
+                        (timeDraft === s.prefs.time &&
+                          f1Draft === s.prefs.follow1 &&
+                          f2Draft === s.prefs.follow2)
+                      }
+                      onClick={() => void saveReminders()}
+                    >
+                      Save
+                    </Button>
+                    <Button secondary disabled={busy} onClick={() => void disablePush()}>
+                      Disable notifications
+                    </Button>
+                  </div>
+                </>
+              ) : !reminderOpen ? (
+                <>
+                  <p className="muted">
+                    Get a reminder at a time you choose — plus a final nudge at 11:30 PM if you haven't
+                    finished for the day.
+                  </p>
+                  <Button onClick={() => setReminderOpen(true)}>Enable notifications</Button>
+                </>
+              ) : (
+                <>
+                  <label>
+                    Reminder time
+                    <input
+                      type="time"
+                      max="23:30"
+                      value={timeDraft}
+                      onChange={(e) => setTimeDraft(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    First follow-up (minutes later)
+                    <input
+                      type="number"
+                      min={15}
+                      max={720}
+                      value={f1Draft}
+                      onChange={(e) => setF1Draft(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Second follow-up (minutes later)
+                    <input
+                      type="number"
+                      min={16}
+                      max={1440}
+                      value={f2Draft}
+                      onChange={(e) => setF2Draft(Number(e.target.value))}
+                    />
+                  </label>
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      void (async () => {
+                        const ok = await enablePush();
+                        if (ok) {
+                          await saveReminders();
+                          setReminderOpen(false);
+                        }
+                      })();
+                    }}
+                  >
+                    Save and Enable Notifications
+                  </Button>
+                  <p className="muted">
+                    On iPhone, add Zaban to your Home Screen first, then enable notifications here.
+                  </p>
+                </>
+              )}
             </div>
             <form
               className="panel"

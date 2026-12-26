@@ -137,7 +137,7 @@ export function mutateSession(s: State, c: SessionCommand, now = new Date()): St
       const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
       const p = { ...s.prefs };
       if (typeof c.reminders === 'boolean') p.reminders = c.reminders;
-      if (typeof c.time === 'string' && clock.test(c.time)) p.time = c.time;
+      if (typeof c.time === 'string' && clock.test(c.time) && c.time <= '23:30') p.time = c.time;
       if (typeof c.follow1 === 'number' && Number.isInteger(c.follow1) && c.follow1 >= 15 && c.follow1 <= 720)
         p.follow1 = c.follow1;
       if (

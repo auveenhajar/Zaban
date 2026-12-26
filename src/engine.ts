@@ -228,6 +228,8 @@ const mins = (t: string) => {
   const [h, m] = t.split(':').map(Number);
   return h * 60 + m;
 };
+// 23:30 local — the standard "last call" reminder and the hard cutoff for the day.
+export const LAST_CALL_MINUTES = 23 * 60 + 30;
 export function reminderSlot(
   p: Prefs,
   now: Date,
@@ -241,12 +243,12 @@ export function reminderSlot(
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(now);
-  const m = mins(parts),
-    start = mins(p.quietStart),
-    end = mins(p.quietEnd);
-  if (start !== end && (start < end ? m >= start && m < end : m >= start || m < end)) return null;
+  const m = mins(parts);
+  // A standard last-call for everyone who has not finished their daily practice.
+  if (m >= LAST_CALL_MINUTES && m < LAST_CALL_MINUTES + 5 && !already.includes(3)) return 3;
+  // Personal reminders are clamped so they never run past the last call or into the next day.
   const times = [mins(p.time), mins(p.time) + p.follow1, mins(p.time) + p.follow2];
-  const i = times.findIndex((t, i) => t < 1440 && m >= t && m < t + 5 && !already.includes(i));
+  const i = times.findIndex((t, i) => t < LAST_CALL_MINUTES && m >= t && m < t + 5 && !already.includes(i));
   return i < 0 ? null : i;
 }
 export function reserveBudget(used: number, reserved: number, estimate: number, limit: number) {

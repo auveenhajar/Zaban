@@ -47,13 +47,23 @@ Deno.serve(async (req) => {
     const already = [...new Set((hist ?? []).map((h) => h.slot as number))];
     const slot = reminderSlot(prefs, now, minutes, already);
     if (slot === null) continue;
-    const body =
-      slot === 0 ? 'Time for your Persian practice.' : 'Still time for a quick Zaban session today.';
+    // The title should not repeat the app name (iOS already shows "from Zaban").
+    const message =
+      slot === 3
+        ? { title: '30 minutes left today', body: 'Finish your Zaban before the day ends.' }
+        : slot === 0
+          ? { title: 'Time for your Persian practice', body: 'A few minutes keeps your streak alive.' }
+          : { title: 'Still time to practice', body: 'A short session counts — keep going.' };
     for (const s of subs) {
       try {
         await webpush.sendNotification(
           s.subscription,
-          JSON.stringify({ title: 'Zaban · زبان', body, url: './', tag: `zaban-${today}-${slot}` }),
+          JSON.stringify({
+            title: message.title,
+            body: message.body,
+            url: './',
+            tag: `zaban-${today}-${slot}`,
+          }),
         );
         await admin
           .from('notification_history')

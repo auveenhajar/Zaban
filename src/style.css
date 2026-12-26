@@ -1383,12 +1383,23 @@ body::before {
   transform: rotate(90deg);
 }
 .reader-body {
-  padding: 0 16px 16px;
+  background: #f5f6f1;
+  padding: 16px;
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 .reader-body .reading-text {
   margin: 0;
+  background: transparent;
+  padding: 0;
+}
+.reader-body .primary {
+  width: 100%;
+  background: #174d3b;
+  color: #fff;
+}
+.reader-body .translation {
+  background: #fff;
 }
 .translation {
   background: #f5f6f1;
