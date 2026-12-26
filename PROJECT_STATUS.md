@@ -15,6 +15,8 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   trimmed Persian name differs from the saved value.
 - Mobile WebKit verified both reset entry points, valid and expired links, and the password update
   with mocked Auth, plus 320px/390px layout and name-save behavior. Live email delivery was not tested.
+- All 46 unit/SQL tests, 3 preview browser tests, and the production build passed. Pages run
+  `51924894238` published `4121632`; WebKit confirmed the reset email form opens on the live site.
 
 ## Reader and Profile update (2026-12-26)
 
