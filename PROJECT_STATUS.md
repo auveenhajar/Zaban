@@ -12,8 +12,10 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
   there is no distinct midpoint; legacy times at or after 11:30 PM get only the last call until changed.
 - The sender checks the learner's daily goal again before dispatch and claims each device/day/slot
   before sending. The existing notification history key and slot constraint were verified on hosted
-  Supabase; this change needs no migration. Production rollout is pending approval to deploy
-  `reminders` alongside `zaban-api` and the Pages build.
+  Supabase; this change needed no migration. Deployed `reminders` v4 and `zaban-api` v15, and
+  verified that Pages run `51919691107` published `6e03104`. The minute cron's HTTP call returned 200.
+- The owner confirmed that requested Zaban changes should be deployed automatically after checks;
+  `AGENTS.md` records the standing authorization.
 - Verification: 43 unit/SQL tests, the production build, 3 Playwright preview tests, and Deno checks
   for both functions passed. Mobile WebKit verified the 320px setup and 390px saved states with
   mocked cloud and push responses, including replacement of a legacy 11:30 PM time.
@@ -203,4 +205,4 @@ npx playwright install chromium && npm run test:e2e
 ```
 
 Cloud build: `VITE_ZABAN_MODE=cloud VITE_SUPABASE_URL=… VITE_SUPABASE_PUBLISHABLE_KEY=… npm run build`.
-Deploy is manual: GitHub → Actions → "Deploy Zaban private beta" (`workflow_dispatch`, owner approval only).
+Pages deploys use `gh workflow run pages.yml --ref main` under the standing authorization in `AGENTS.md`.

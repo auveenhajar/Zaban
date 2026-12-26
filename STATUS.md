@@ -63,4 +63,4 @@ This section supersedes earlier contradictory milestone status.
 ## Daily Reminders scheduling update — 2026-12-26
 
 - One configurable reminder time, limited to 11:29 PM or earlier. The sender schedules an automatic midpoint and an 11:30 PM last call for subscribed devices, and suppresses all three once the daily goal is met.
-- 43 unit/SQL tests, 3 Playwright preview tests, mobile WebKit UI checks with mocked cloud/push responses, the production build, and both Edge Function typechecks passed. Production rollout pending.
+- 43 unit/SQL tests, 3 Playwright preview tests, mobile WebKit UI checks with mocked cloud/push responses, the production build, and both Edge Function typechecks passed. Both functions and the Pages update are live; the scheduled sender returned HTTP 200. Physical-device delivery was not tested in this rollout.

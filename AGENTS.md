@@ -7,17 +7,18 @@ Start by reading **PROJECT_STATUS.md** (verified current state, live environment
 ## Hard rules
 
 - Preserve: invitation-only access, modality-specific recall, Tehrani + standard register, fast exercise flow.
-- Never deploy, publish Pages, or make paid OpenAI calls without explicit owner approval. No live server enable.
+- Deploy requested Zaban changes under the standing authorization below. Never make paid OpenAI calls without explicit owner approval. No live server enable.
 - Never embed secrets. No privileged/service-role or OpenAI keys in frontend or `VITE_*` (see `.env.example`). Server secrets live only in Supabase Edge Function secrets.
 - Do not use OHSU research infrastructure.
 - Mark demo vs verified production clearly in docs; update STATUS.md honestly with real test/build results.
 
 ## Standing authorization
 
-The owner granted **standing, ongoing permission** (2026-12-25) to do the following **without asking each time**:
+The owner granted **standing, ongoing permission** (reconfirmed 2026-12-26) to automatically deploy requested Zaban changes **without asking each time**:
 
 - commit and push to `main` (the repo is public — never push secrets);
 - deploy the `zaban-api` Edge Function: `supabase functions deploy zaban-api --project-ref fgqbwgjnobwxeuijjqkd --yes`;
+- deploy the `reminders` Edge Function: `supabase functions deploy reminders --project-ref fgqbwgjnobwxeuijjqkd --yes`;
 - trigger the Pages deploy: `gh workflow run pages.yml --ref main` then `gh run watch` (the `gh` CLI is authenticated).
 
 Always run `npm run format`, `npm test`, and `npm run build` before pushing, and keep CI green. Still surface (and get a yes for) anything that spends money, is destructive/irreversible (dropping data, rotating secrets), or touches a project other than Zaban. Never expose credentials.
@@ -26,7 +27,7 @@ Always run `npm run format`, `npm test`, and `npm run build` before pushing, and
 
 - Node 22+ (CI uses 22). Run `npm ci` first — dependencies are not committed.
 - Supabase project ref `fgqbwgjnobwxeuijjqkd` (Zaban, us-west-2); CLI is authenticated and the repo is linked. Read-only SQL: `supabase db query --remote --read-only "…"`. The `zaban-api` Edge Function is deployed (ACTIVE) with `ZABAN_SERVER_ENABLED=true`; hosted Auth has signup/anonymous disabled. Never touch the separate `FratctureScore-Research` project.
-- GitHub Pages is live at `https://auveenhajar.github.io/Zaban/` serving a cloud-mode build; deploys are manual (`workflow_dispatch`), owner-approval only. The repo is public — never commit `.env`, service-role/OpenAI keys, or the owner email.
+- GitHub Pages is live at `https://auveenhajar.github.io/Zaban/` serving a cloud-mode build; the deploy workflow uses `workflow_dispatch`. The repo is public — never commit `.env`, service-role/OpenAI keys, or the owner email.
 
 ## Commands
 
