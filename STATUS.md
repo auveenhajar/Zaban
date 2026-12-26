@@ -54,3 +54,8 @@ This section supersedes earlier contradictory milestone status.
 - Supabase Edge Function zaban-api deployed v1 with JWT verification and the default disabled server gate; deployment metadata reports ACTIVE but API access is intentionally not enabled until hosted Auth configuration is secured.
 - Live database verification: 22/22 RLS tables, no real Auth accounts or profiles, one private pending owner, zero global AI budget; browser cannot mutate authoritative state or claim owner. Previous CI passed; 28 local tests, build and 3 preview browser tests passed after rollout changes.
 - Remaining: hosted Auth disable signup/anonymous signup and configure exact redirects, set server enable secret, configure Pages source/run cloud workflow, provision verified owner, test actual owner and synthetic learner login/invite/resume/isolation. No live frontend or sign-in verified yet.
+
+## Daily Reminders UI polish
+
+- Cloud Profile: the time field fits inside the card, with a more compact heading and enabled status. The inline iPhone installation note was removed.
+- Verification: 39 unit/SQL tests, production build, and 3 Playwright preview tests passed. Both cloud reminder states were checked at 320px and 390px in WebKit with mocked cloud and push responses.

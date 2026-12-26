@@ -7,6 +7,11 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 
 ## Recent changes (2026-12-25)
 
+- **Daily Reminders polish:** the native time field now fits the card in both setup and saved states,
+  the heading and enabled status use tighter spacing, and the inline iPhone install note was removed.
+  Checked both states at 320px and 390px in Playwright WebKit with mocked cloud and push responses,
+  including the AM/PM status and 11:30 PM save cutoff. All 39 unit/SQL tests and 3 preview browser
+  tests passed, as did the production build.
 - **UI restructure:** the monolithic `src/main.tsx` was split into `App.tsx` (preview), `CloudApp.tsx`
   (cloud), `Runner.tsx`, `Onboarding.tsx`, and shared `ui.tsx`; `main.tsx` is now just the entry point.
   The whole repo is formatted with **Prettier** (`npm run format`); no more minified one-line files.
@@ -21,7 +26,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - **Frictionless vocabulary:** the cloud Review tab takes an **English** word and the new `lookup` action
   uses AI to produce the Persian flashcard (with half-space/register notes); saved words feed the daily plan.
 - **Profile:** added a **gems shop** (buy streak freezes via the `freeze` action) and **daily reminder
-  settings** (`reminders` action: time + two follow-ups). Push **delivery** is still not implemented.
+  settings** (`reminders` action: time + two follow-ups).
 - **Chrome:** the greeting renders RTL (correct Farsi punctuation); the sidebar shows the account name
   above a full-width **Sign out** button.
 - **Onboarding rework:** the install walkthrough shows **all steps for a device on one page** (no
@@ -38,10 +43,11 @@ standalone`) skips the walkthrough straight to sign-in.
   **Read Persian** now rotates one text per level each day and reveals English on demand. Punctuation
   inside quotes corrected across the UI. **Streak now requires meeting the daily goal** (`qualified`
   helper); freezes cover any non-qualifying day.
-- **Web Push reminders (built + scheduled):** `reminders` Edge Function sends real push notifications
-  (`npm:web-push`, VAPID), de-duplicated per device/day/slot, respecting quiet hours and skipping users
-  who already practised. `pg_cron` runs it every 5 minutes. In-app setup: Profile → Daily reminders →
-  **Enable on this device** (subscribes via `push_subscribe`). Secrets: `VAPID_PUBLIC_KEY`,
+- **Web Push reminders (deployed):** `reminders` Edge Function sends push notifications
+  (`npm:web-push`, VAPID), de-duplicated per device/day/slot, and skips users who met their daily goal.
+  `pg_cron` runs it every minute. The 11:30 PM last call uses slot 3, and reminders cannot be
+  scheduled past that cutoff. In-app setup: Profile → Daily Reminders → **Enable notifications**
+  (subscribes via `push_subscribe`). Secrets: `VAPID_PUBLIC_KEY`,
   `VAPID_PRIVATE_KEY`, `ZABAN_CRON_SECRET`. iOS requires the PWA be added to the Home Screen first.
 
 ---

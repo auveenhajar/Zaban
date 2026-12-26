@@ -813,65 +813,25 @@ export function CloudApp() {
                 </Button>
               </div>
             </div>
-            <div className="panel stack">
-              <h2>Daily Reminders</h2>
-              {pushSubscribed ? (
-                <>
-                  <p className="muted">
+            <div className="panel daily-reminders">
+              <div>
+                <h2>Daily Reminders</h2>
+                {pushSubscribed && (
+                  <p className="reminder-status">
                     Notifications are on for this device. Reminder at {formatTime12(s.prefs.time)}.
                   </p>
-                  <label>
-                    Reminder time
-                    <input
-                      type="time"
-                      max="23:30"
-                      value={timeDraft}
-                      onChange={(e) => setTimeDraft(e.target.value)}
-                    />
-                  </label>
-                  {timeTooLate && <p className="error">Reminders can't be set later than 11:30 PM.</p>}
-                  <label>
-                    First follow-up (minutes later)
-                    <input
-                      type="number"
-                      min={15}
-                      max={720}
-                      value={f1Draft}
-                      onChange={(e) => setF1Draft(Number(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    Second follow-up (minutes later)
-                    <input
-                      type="number"
-                      min={16}
-                      max={1440}
-                      value={f2Draft}
-                      onChange={(e) => setF2Draft(Number(e.target.value))}
-                    />
-                  </label>
-                  <div className="button-row">
-                    <Button
-                      disabled={busy || timeTooLate || !reminderDirty}
-                      onClick={() => void saveReminders()}
-                    >
-                      Save
-                    </Button>
-                    <Button secondary disabled={busy} onClick={() => void disablePush()}>
-                      Disable notifications
-                    </Button>
-                  </div>
-                </>
-              ) : !reminderOpen ? (
+                )}
+              </div>
+              {!pushSubscribed && !reminderOpen ? (
                 <>
-                  <p className="muted">
+                  <p className="reminder-intro">
                     Get a reminder at a time you choose — plus a final nudge at 11:30 PM if you haven't
                     finished for the day.
                   </p>
                   <Button onClick={() => setReminderOpen(true)}>Enable notifications</Button>
                 </>
               ) : (
-                <>
+                <div className="reminder-fields">
                   <label>
                     Reminder time
                     <input
@@ -902,24 +862,35 @@ export function CloudApp() {
                       onChange={(e) => setF2Draft(Number(e.target.value))}
                     />
                   </label>
-                  <Button
-                    disabled={busy || timeTooLate}
-                    onClick={() => {
-                      void (async () => {
-                        const ok = await enablePush();
-                        if (ok) {
-                          await saveReminders();
-                          setReminderOpen(false);
-                        }
-                      })();
-                    }}
-                  >
-                    Save and Enable Notifications
-                  </Button>
-                  <p className="muted">
-                    On iPhone, add Zaban to your Home Screen first, then enable notifications here.
-                  </p>
-                </>
+                  {pushSubscribed ? (
+                    <div className="button-row">
+                      <Button
+                        disabled={busy || timeTooLate || !reminderDirty}
+                        onClick={() => void saveReminders()}
+                      >
+                        Save
+                      </Button>
+                      <Button secondary disabled={busy} onClick={() => void disablePush()}>
+                        Disable notifications
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      disabled={busy || timeTooLate}
+                      onClick={() => {
+                        void (async () => {
+                          const ok = await enablePush();
+                          if (ok) {
+                            await saveReminders();
+                            setReminderOpen(false);
+                          }
+                        })();
+                      }}
+                    >
+                      Save and Enable Notifications
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
             <form

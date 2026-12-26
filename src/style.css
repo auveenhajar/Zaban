@@ -1223,10 +1223,37 @@ select {
   min-width: 0;
   max-width: 100%;
 }
-.panel.stack {
+.daily-reminders,
+.reminder-fields,
+.reminder-fields label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily-reminders {
+  gap: 8px;
+}
+.daily-reminders h2 {
+  margin: 0;
+}
+.reminder-intro,
+.reminder-status {
+  color: var(--muted);
+}
+.reminder-status {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.reminder-fields {
   gap: 16px;
-  align-content: start;
+}
+.reminder-fields input[type='time'] {
+  /* Use the field's CSS box in iOS Safari while keeping the native time picker. */
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: auto;
+  justify-self: stretch;
 }
 .button-row {
   display: flex;
