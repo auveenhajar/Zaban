@@ -15,6 +15,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Verification: 46 unit/SQL tests, 3 preview browser tests, production build, and `zaban-api` Deno
   typecheck passed. Mobile WebKit at 320px and 390px checked reader layout and translation,
   preference saves, freeze availability and purchase, and reminders layout with mocked cloud data.
+- The new migration and API are live. Pages run `51922741900` published `b99ac31` and the live site
+  serves the updated assets. Hosted checks confirmed RLS is enabled and the reading cache is
+  server-only; no generated sets were saved during rollout.
 
 ## Daily Reminders schedule update (2026-12-26)
 
