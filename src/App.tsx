@@ -736,7 +736,11 @@ export function App() {
                     <Button secondary onClick={() => setTranslation(!translation)}>
                       {translation ? 'Hide' : 'Show'} translation
                     </Button>
-                    {translation && <p>{read.translation}</p>}
+                    {translation && (
+                      <p dir="ltr" lang="en">
+                        {read.translation}
+                      </p>
+                    )}
                   </>
                 )}
                 <Button

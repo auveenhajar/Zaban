@@ -5,6 +5,13 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Shared practice runner and AI feedback (2026-12-26)
+
+- The shared practice header stays visible below the iOS status bar; moving to the next exercise starts at the top. Answer examples and choices use their own text direction, and reader translations are explicitly LTR.
+- Cloud listening can request OpenAI speech for the server's current exercise; speaking uploads a short recording for transcription and language feedback; unmatched meaning-based typed responses get a server-validated semantic verdict and a tip. Choice, known matches, spelling and dictation remain deterministic. The planner favors curated recognition choices for new receptive material while retaining existing recall and placement. Preview remains browser-only.
+- Playwright mobile WebKit (320px/390px) and Chromium (393px) verified the installed-app flow with a mocked cloud API and synthetic mic input. Mock Edge checks covered active-exercise authorization, budget refusal, malformed provider responses, deterministic answers, retry idempotency, and saved speaking/writing grades. No paid calls were made. Production practice AI remains gated by `ZABAN_PRACTICE_AI_ENABLED`; spending approval and a native-speaker/device check are pending.
+- All 44 unit/SQL tests, 3 preview browser tests, preview and cloud builds, and both Edge typechecks passed. Migration `20261226130000` and the updated `zaban-api` are deployed. Hosted checks confirmed unauthenticated audio requests return 401, browser roles cannot reserve budget, and there were zero practice AI usage rows after rollout.
+
 ## Editable AI limits and Persian names (2026-12-26)
 
 - The owner can edit any account's monthly AI limit in dollars, including their own. The API stores
@@ -270,7 +277,7 @@ AI grading/tutoring/transcription/audio synthesis (routes still 503); Web Push d
 
 - Invitation-only, no public signup; server-side role enforcement (never trust the UI).
 - Modality-specific FSRS; never conflate recognition with production or colloquial with "incorrect".
-- Speaking is **self-rated** until transcription is validated — do not claim pronunciation measurement.
+- Preview speaking is self-rated. Cloud speaking can assess the transcribed language; do not claim pronunciation measurement.
 - One primary Start/Continue button decides activities; manual sections stay optional.
 - Server computes grades/state; browser state is never authoritative.
 - AI is server-only, schema-validated, budget-reserved, fail-closed, and requires explicit owner approval to enable.

@@ -1,8 +1,25 @@
 // Authenticated beta server. AI requests require a configured model and a budget reservation.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { fresh, dateKey, shiftDay, streak, type State } from '../_shared/engine.ts';
-import { readingForDay, readingLevels, type DailyReadings } from '../_shared/content.ts';
-import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
+import { readingForDay, readingLevels, type DailyReadings, type Exercise } from '../_shared/content.ts';
+import {
+  answerExercise,
+  currentExercise,
+  mutateSession,
+  needsLanguageGrade,
+  SessionError,
+  type AnswerCommand,
+  type PracticeEvaluation,
+  type SessionCommand,
+} from '../_shared/session.ts';
+import {
+  gradePrompt,
+  parseEvaluation,
+  practiceAudioLimit,
+  recordingFile,
+  synthesize,
+  transcribe,
+} from './practice-ai.ts';
 import {
   buildDailyReadingPrompt,
   buildPersianNamePrompt,
@@ -28,6 +45,44 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 // AI content generation is opt-in and fail-closed: it only runs when both a key and a
 // model are configured as Edge secrets AND the user's budget reservation succeeds.
 const aiConfigured = !!(Deno.env.get('OPENAI_API_KEY') && Deno.env.get('ZABAN_TEXT_MODEL'));
+const practiceKey =
+  Deno.env.get('ZABAN_PRACTICE_AI_ENABLED') === 'true' ? Deno.env.get('OPENAI_API_KEY') : undefined;
+const practiceText = Deno.env.get('ZABAN_PRACTICE_TEXT_MODEL') || 'gpt-4o-mini';
+const transcriptionModel = Deno.env.get('ZABAN_TRANSCRIPTION_MODEL') || 'gpt-transcribe';
+const speechModel = Deno.env.get('ZABAN_SPEECH_MODEL') || 'gpt-realtime-2.1-mini';
+const speechCache = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+class PracticeError extends Error {}
+
+async function reservePractice(user: string, purpose: string, model: string, cents = 1) {
+  const { data, error } = await admin.rpc('reserve_ai_usage', {
+    p_user: user,
+    p_cents: cents,
+    p_purpose: purpose,
+  });
+  if (error || !data)
+    throw new PracticeError('AI practice budget is unavailable. You can skip without a score.');
+  await admin.from('ai_usage').update({ model }).eq('id', data);
+  return data as string;
+}
+
+async function requestBytes(req: Request, limit: number) {
+  const reader = req.body?.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(new Uint8Array(value));
+    }
+  }
+  return new Blob(chunks);
+}
 // Web Push: the public key is shared with the client so learners can subscribe in-app.
 const pushInfo = { publicKey: Deno.env.get('VAPID_PUBLIC_KEY') ?? null };
 async function openAiRequest(
@@ -58,7 +113,7 @@ async function openAiRequest(
     });
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 300);
-      console.error('zaban ai error', res.status, detail);
+      console.error('zaban ai error', res.status);
       const err = new Error('AI provider error ' + res.status + (detail ? ': ' + detail : ''));
       (err as { status?: number }).status = res.status;
       throw err;
@@ -110,6 +165,29 @@ async function callOpenAiJson(
     throw e;
   }
 }
+async function evaluate(exercise: Exercise, response: string, reservation: string, transcript?: string) {
+  try {
+    const { system, user, schema } = gradePrompt(exercise, response);
+    const raw = await openAiRequest(
+      practiceKey!,
+      practiceText,
+      system,
+      user,
+      { type: 'json_schema', json_schema: { name: 'practice_grade', strict: true, schema } },
+      reservation,
+      512,
+    );
+    const grade = parseEvaluation(raw, transcript);
+    if (grade) return grade;
+  } catch {
+    throw new PracticeError('AI feedback could not load. Try again or skip without a score.');
+  }
+  throw new PracticeError(
+    transcript
+      ? 'The recording could not be graded confidently. Please try recording again.'
+      : 'AI feedback could not load. Try again or skip without a score.',
+  );
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -152,15 +230,24 @@ Deno.serve(async (req) => {
   }
   const clientProfile = { ...profile, can_manage_learners: canManageLearners };
   try {
-    const raw = await req.text();
-    if (raw.length > 9000) return json({ error: 'Request too large' }, 413);
-    const body = JSON.parse(raw);
+    const contentType = req.headers.get('content-type') ?? '';
+    const multipart = contentType.startsWith('multipart/form-data;');
+    const raw = await requestBytes(req, multipart ? practiceAudioLimit + 9000 : 9000);
+    if (!raw) return json({ error: 'Request too large' }, 413);
+    const form = multipart
+      ? await new Response(raw, { headers: { 'Content-Type': contentType } }).formData()
+      : null;
+    const payload = form ? form.get('answer') : await raw.text();
+    if (typeof payload !== 'string' || payload.length > 9000) return json({ error: 'Invalid request' }, 400);
+    const body = JSON.parse(payload);
     const action = body.action;
+    if (form && action !== 'answer') return json({ error: 'Invalid recording request' }, 400);
     if (
       action === 'me' ||
       [
         'start',
         'answer',
+        'audio',
         'finish',
         'word',
         'word_remove',
@@ -178,6 +265,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) return json({ error: 'Progress unavailable' }, 503);
       if (!row) {
+        if (action === 'audio' || action === 'answer') return json({ error: 'No active practice' }, 409);
         const initial = fresh();
         if (typeof body.timezone === 'string') {
           try {
@@ -201,22 +289,143 @@ Deno.serve(async (req) => {
           revision: row.revision,
         });
       const state = row.state as State;
+      const now = new Date();
       let next: State;
+      let evaluation: PracticeEvaluation | undefined;
       try {
-        next = mutateSession(state, body as SessionCommand, new Date());
+        if (action === 'audio') {
+          const exercise = currentExercise(state, body.session_id, body.exercise_id);
+          if (!exercise.audio || exercise.audio.length > 240)
+            return json({ error: 'No audio for this exercise' }, 400);
+          if (!practiceKey) return json({ error: 'AI listening audio is not enabled yet.' }, 503);
+          const text = exercise.audio;
+          const cacheKey = JSON.stringify([exercise.register, text]);
+          let pending = speechCache.get(cacheKey);
+          if (!pending) {
+            pending = (async () => {
+              const reservation = await reservePractice(user.id, 'practice_audio', speechModel, 2);
+              const speech = await synthesize(practiceKey, speechModel, text, exercise.register);
+              if (Number.isInteger(speech.inputTokens) && Number.isInteger(speech.outputTokens))
+                await admin
+                  .from('ai_usage')
+                  .update({
+                    input_tokens: speech.inputTokens,
+                    output_tokens: speech.outputTokens,
+                  })
+                  .eq('id', reservation);
+              return speech.wav;
+            })();
+            speechCache.set(cacheKey, pending);
+            if (speechCache.size > 16) speechCache.delete(speechCache.keys().next().value!);
+            void pending.catch(() => {
+              if (speechCache.get(cacheKey) === pending) speechCache.delete(cacheKey);
+            });
+          }
+          const audio = await pending.catch((error) => {
+            if (error instanceof PracticeError) throw error;
+            throw new PracticeError('Persian audio could not load. Try again or skip without a score.');
+          });
+          return new Response(audio, {
+            headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' },
+          });
+        }
+        if (action === 'answer') {
+          const command = body as AnswerCommand;
+          const exercise = answerExercise(state, command);
+          const speaking = exercise?.kind === 'speak' && !command.skip;
+          if (
+            exercise &&
+            (speaking ||
+              (!command.skip && !command.revealed && needsLanguageGrade(exercise, command.response)))
+          ) {
+            if (!practiceKey)
+              throw new PracticeError('AI feedback is not enabled yet. You can skip without a score.');
+            let transcript: string | undefined;
+            if (speaking) {
+              const file = recordingFile(form?.get('recording') ?? null);
+              if (!file || command.revealed)
+                return json({ error: 'Record a short answer before checking.' }, 400);
+              // Reserve both parts before submitting the recording, so a budget failure cannot leave half a grade.
+              const gradeReservation = await reservePractice(user.id, 'practice_grade', practiceText);
+              let recordingSent = false;
+              try {
+                const reservation = await reservePractice(
+                  user.id,
+                  'practice_transcription',
+                  transcriptionModel,
+                );
+                recordingSent = true;
+                const speech = await transcribe(practiceKey, transcriptionModel, file);
+                transcript = speech.transcript;
+                if (Number.isInteger(speech.inputTokens) && Number.isInteger(speech.outputTokens))
+                  await admin
+                    .from('ai_usage')
+                    .update({
+                      input_tokens: speech.inputTokens,
+                      output_tokens: speech.outputTokens,
+                    })
+                    .eq('id', reservation);
+              } catch (error) {
+                await admin.from('ai_usage').delete().eq('id', gradeReservation);
+                if (!recordingSent && error instanceof PracticeError) throw error;
+                throw new PracticeError(
+                  'Could not transcribe your recording. Try again or record another answer.',
+                );
+              }
+              if (!transcript) {
+                await admin.from('ai_usage').delete().eq('id', gradeReservation);
+                return json({ error: 'No clear speech was detected. Please record again.' }, 422);
+              }
+              evaluation = await evaluate(exercise, transcript, gradeReservation, transcript);
+            } else {
+              const reservation = await reservePractice(user.id, 'practice_grade', practiceText);
+              evaluation = await evaluate(exercise, command.response, reservation);
+            }
+          }
+        }
+        next = mutateSession(state, body as SessionCommand, now, evaluation);
       } catch (e) {
         if (e instanceof SessionError) return json({ error: e.message }, 409);
+        if (e instanceof PracticeError) return json({ error: e.message }, 503);
         throw e;
       }
       if (next === state)
         return json({ profile: clientProfile, push: pushInfo, state, revision: row.revision });
-      const { data: saved, error: writeError } = await admin
+      let { data: saved, error: writeError } = await admin
         .from('learner_state')
         .update({ state: next, revision: row.revision + 1, updated_at: new Date().toISOString() })
         .eq('user_id', user.id)
         .eq('revision', row.revision)
         .select('state,revision')
         .maybeSingle();
+      // Reuse the provider verdict when an unrelated state update wins the first write.
+      if (!writeError && !saved && evaluation) {
+        const { data: latest } = await admin
+          .from('learner_state')
+          .select('state,revision')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (latest) {
+          try {
+            const merged = mutateSession(latest.state, body as SessionCommand, now, evaluation);
+            if (merged === latest.state) saved = latest;
+            else
+              ({ data: saved, error: writeError } = await admin
+                .from('learner_state')
+                .update({
+                  state: merged,
+                  revision: latest.revision + 1,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('user_id', user.id)
+                .eq('revision', latest.revision)
+                .select('state,revision')
+                .maybeSingle());
+          } catch (error) {
+            if (!(error instanceof SessionError)) throw error;
+          }
+        }
+      }
       if (writeError) return json({ error: 'Could not save progress' }, 503);
       if (!saved) return json({ error: 'Progress changed on another device. Refresh and resume.' }, 409);
       return json({
@@ -568,7 +777,7 @@ Deno.serve(async (req) => {
       return json(result);
     }
     // Fail closed; no paid calls or untrusted grading until model/rate configuration and live verification.
-    if (['grade', 'tutor', 'audio', 'transcribe'].includes(action))
+    if (['grade', 'tutor', 'transcribe'].includes(action))
       return json({ error: 'AI integration not enabled in this milestone' }, 503);
     return json({ error: 'Unsupported action' }, 400);
   } catch {

@@ -155,6 +155,20 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
       },
       { id: owner, status: 'active', usage: [] },
     ]);
+    for (const purpose of ['practice_grade', 'practice_audio', 'practice_transcription']) {
+      await db.exec('begin');
+      try {
+        const tagged = await db.query<{ id: string }>('select public.reserve_ai_usage($1,1,$2) as id', [
+          u1,
+          purpose,
+        ]);
+        expect(
+          (await db.query('select purpose from public.ai_usage where id=$1', [tagged.rows[0].id])).rows,
+        ).toEqual([{ purpose }]);
+      } finally {
+        await db.exec('rollback');
+      }
+    }
     const tagged = await db.query<{ id: string }>(
       "select public.reserve_ai_usage($1,1,'word_lookup') as id",
       [u1],

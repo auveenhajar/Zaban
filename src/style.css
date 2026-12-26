@@ -1087,10 +1087,15 @@ form:not(.inline-form) {
   margin: auto;
 }
 .runner-top {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 10;
   display: flex;
   gap: 14px;
   align-items: center;
-  margin-bottom: 35px;
+  padding: 12px 0;
+  margin-bottom: 23px;
+  background: #f7f6f1;
 }
 .runner-top .bar {
   flex: 1;
@@ -1156,6 +1161,15 @@ form:not(.inline-form) {
   background: #fff1d9;
   color: #795624;
 }
+.feedback-example {
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.feedback-example:dir(rtl) {
+  font-family: Tahoma, Arial, sans-serif;
+}
 .runner-actions {
   display: grid;
   gap: 7px;
@@ -1180,7 +1194,7 @@ form:not(.inline-form) {
 }
 .record.recording {
   background: #b24938;
-  animation: bob 1.2s infinite;
+  box-shadow: 0 0 0 5px #b2493826;
 }
 .finish {
   text-align: center;

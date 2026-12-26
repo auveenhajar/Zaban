@@ -158,7 +158,14 @@ function ProfileSection({ title, children }: { title: string; children: React.Re
 }
 
 type Usage = {
-  purpose: 'legacy' | 'word_lookup' | 'daily_readings' | 'persian_name';
+  purpose:
+    | 'legacy'
+    | 'word_lookup'
+    | 'daily_readings'
+    | 'persian_name'
+    | 'practice_grade'
+    | 'practice_transcription'
+    | 'practice_audio';
   model: string | null;
   requests: number;
   metered_requests: number;
@@ -184,6 +191,9 @@ const usageLabels = {
   word_lookup: 'Vocabulary lookups',
   daily_readings: 'Shared daily readings (app-wide)',
   persian_name: 'Persian name setup (app-wide)',
+  practice_grade: 'Practice feedback',
+  practice_transcription: 'Speaking transcription',
+  practice_audio: 'Listening audio',
   legacy: 'Historical usage (unclassified)',
 };
 
@@ -674,7 +684,7 @@ export function CloudApp() {
       cancelled = true;
     };
   }, [auth?.user.id]);
-  async function command(body: Record<string, unknown>) {
+  async function command(body: Record<string, unknown> | FormData) {
     const next = await cloudCall<CloudState>(body);
     if (next.profile.id !== userId.current) throw new Error('Session changed. Sign in again.');
     setCloud(next);
@@ -1055,8 +1065,16 @@ export function CloudApp() {
             setRunner(null);
             void refresh();
           }}
-          onAttempt={async (e, a, c, h, attemptId, result, elapsed, meta) => {
-            await command({
+          loadAudio={async (e) => {
+            const blob = await cloudCall<Blob>({
+              action: 'audio',
+              session_id: runner.sessionId,
+              exercise_id: e.id,
+            });
+            return blob.slice(0, blob.size, 'audio/wav');
+          }}
+          onAttempt={async (e, a, _c, _h, attemptId, _result, elapsed, meta) => {
+            const answer = {
               action: 'answer',
               session_id: runner.sessionId,
               exercise_id: e.id,
@@ -1065,9 +1083,20 @@ export function CloudApp() {
               skip: meta.skip,
               revealed: meta.revealed,
               played: meta.played,
-              self_correct: meta.self,
               elapsed_ms: elapsed,
-            });
+            };
+            let body: typeof answer | FormData = answer;
+            if (meta.recording) {
+              body = new FormData();
+              body.set('answer', JSON.stringify(answer));
+              body.set('recording', meta.recording);
+            }
+            const next = await command(body);
+            const saved = next.state.pendingSession?.results?.find(
+              (result) => result.attemptId === attemptId,
+            );
+            if (!saved) throw new Error('Progress changed on another device. Close and resume this session.');
+            return saved;
           }}
           onFlag={(e) => {
             void command({ action: 'flag', exercise_id: e.id }).catch((err) => setError(String(err)));
@@ -1286,7 +1315,9 @@ export function CloudApp() {
                           {r.text}
                         </p>
                         {revealedByLevel[lvl] === passageKey ? (
-                          <p className="translation">{r.translation}</p>
+                          <p className="translation" dir="ltr" lang="en">
+                            {r.translation}
+                          </p>
                         ) : (
                           <Button
                             onClick={() => {

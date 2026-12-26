@@ -91,6 +91,11 @@ This section supersedes earlier contradictory milestone status.
 - Active and Disabled accounts appear in separate groups. Disabled starts collapsed, and the owner appears in Active without a disable action.
 - Reactivated accounts can share a setup link: a replacement invitation for pending accounts or the app sign-in/install link for confirmed accounts. Mobile WebKit and mocked Edge checks verified both paths.
 
+## Practice runner and adaptive feedback — 2026-12-26
+
+- Listening, speaking and meaning-based typed responses have server-side OpenAI paths behind a separate spend gate. Device preview remains local. The progress header stays visible on scroll, with separate LTR/RTL rendering for answer examples and choices.
+- Mobile WebKit and Chromium verified the installed-app flow, audio playback/replay, recording upload, grading and a budget failure with mocks. Paid model output, native-speaker voice quality, and installed-device recording remain unverified. See `PROJECT_STATUS.md` for rollout status.
+
 ## Editable AI limits and Persian names — 2026-12-26
 
 - The owner can edit monthly AI limits on the roster. Active learner actions are full-width.

@@ -35,16 +35,13 @@ export type CloudState = {
   revision: number;
   push?: { publicKey: string | null };
 };
-export async function cloudCall<T>(body: Record<string, unknown>): Promise<T> {
+export async function cloudCall<T>(body: Record<string, unknown> | FormData): Promise<T> {
   if (!supabase) throw new Error('Cloud configuration is incomplete');
   const { data, error } = await supabase.functions.invoke('zaban-api', { body });
   if (error) {
-    try {
-      const response = error.context as Response;
-      const b = await response.json();
-      if (b.error) throw new Error(String(b.error));
-    } catch (e) {
-      if (e instanceof Error && e.message !== 'Unexpected end of JSON input') throw e;
+    if (error.context instanceof Response) {
+      const b = await error.context.json().catch(() => null);
+      if (typeof b?.error === 'string') throw new Error(b.error);
     }
     throw new Error(error.message);
   }

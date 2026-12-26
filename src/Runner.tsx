@@ -1,79 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Brain,
-  Mic,
-  Headphones,
-  Home,
-  Route,
-  User,
-  Settings,
-  Flame,
-  Snowflake,
-  Gem,
-  ArrowRight,
-  ArrowLeft,
-  Check,
-  ChevronRight,
-  Plus,
-  Volume2,
-  Menu,
-  Smartphone,
-  Monitor,
-  Share,
-  Download,
-  Bell,
-  Flag,
-  LogOut,
-  Newspaper,
-  Lock,
-  Search,
-  CheckCircle2,
-  Sparkles,
-  Target,
-  BookMarked,
-  BarChart3,
-  Users,
-  X,
-  Play,
-} from 'lucide-react';
-import { lessons, levels, vocab, readings, type Exercise, type Lesson, type Modality } from './content';
-import {
-  fresh,
-  record,
-  complete,
-  streak,
-  due,
-  mastery,
-  nextLesson,
-  reviewExercises,
-  matches,
-  modalities,
-  dateKey,
-  shiftDay,
-  type State,
-  type Prefs,
-} from './engine';
-import { accounts, active, loadState, saveState, saveAccounts, redeem, invite, type Account } from './local';
-import {
-  planDaily,
-  placementPlan,
-  placementScores,
-  beginPlan,
-  advancePlan,
-  type PlannedPractice,
-  type Result,
-} from './planner';
-import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
-import type { Session } from '@supabase/supabase-js';
-import { Setup, Login } from './Onboarding';
-import { label, nav, id, fa, say, Button } from './ui';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, CheckCircle2, Flag, Mic, Square, Volume2, X } from 'lucide-react';
+import type { Exercise } from './content';
+import { matches } from './engine';
+import type { PlannedPractice, Result } from './planner';
+import { Button, fa, id, label, say } from './ui';
+
 export function Runner({
   data,
   onClose,
   onAttempt,
   onFlag,
   onFinish,
+  loadAudio,
 }: {
   data: PlannedPractice;
   onClose: () => void;
@@ -85,139 +23,204 @@ export function Runner({
     id: string,
     result: Result,
     elapsedMs: number,
-    meta: { skip: boolean; revealed: boolean; played: boolean; self?: boolean },
-  ) => void | Promise<void>;
+    meta: { skip: boolean; revealed: boolean; played: boolean; recording?: Blob },
+  ) => void | Promise<Result | void>;
   onFlag: (e: Exercise) => void;
   onFinish: (session: string, min: number, results: Result[], keepLearning: boolean) => void;
+  loadAudio?: (e: Exercise) => Promise<Blob>;
 }) {
-  const [i, setI] = useState(data.cursor || 0),
-    [answer, setAnswer] = useState(''),
-    [checked, setChecked] = useState(false),
-    [correct, setCorrect] = useState(false),
-    [revealed, setRevealed] = useState(false),
-    [message, setMessage] = useState(''),
-    [recording, setRecording] = useState(false),
-    [clip, setClip] = useState(''),
-    [finished, setFinished] = useState((data.cursor || 0) >= data.exercises.length),
-    [syncing, setSyncing] = useState(false),
-    [syncFailed, setSyncFailed] = useState(false);
-  const session = useRef(data.sessionId || id()),
-    attempt = useRef(id()),
-    results = useRef<Result[]>([...(data.results || [])]),
-    rec = useRef<MediaRecorder | null>(null),
-    stream = useRef<MediaStream | null>(null),
-    itemStart = useRef(Date.now()),
-    elapsed = useRef(data.elapsedMs || 0),
-    graded = useRef(false),
-    played = useRef(false),
-    retry = useRef<(() => void) | null>(null);
+  const [i, setI] = useState(data.cursor || 0);
+  const [answer, setAnswer] = useState('');
+  const [grade, setGrade] = useState<Result>();
+  const [revealed, setRevealed] = useState(false);
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [heard, setHeard] = useState(false);
+  const [mic, setMic] = useState<'opening' | 'recording' | 'finalizing' | 'idle'>('idle');
+  const [recording, setRecording] = useState<Blob>();
+  const [replay, setReplay] = useState<string>();
+  const session = useRef(data.sessionId || id());
+  const attempt = useRef(id());
+  const results = useRef<Result[]>([...(data.results || [])]);
+  const elapsed = useRef(data.elapsedMs || 0);
+  const itemStart = useRef(Date.now());
+  const inFlight = useRef(false);
+  const active = useRef(false);
+  const player = useRef<HTMLAudioElement>(null);
+  const speechUrl = useRef('');
+  const recorder = useRef<MediaRecorder | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const e = data.exercises[i];
-  useEffect(
-    () => () => {
-      stream.current?.getTracks().forEach((t) => t.stop());
-    },
-    [],
-  );
-  useEffect(
-    () => () => {
-      if (clip) URL.revokeObjectURL(clip);
-    },
-    [clip],
-  );
-  function grade(self?: boolean, skip = false) {
-    if (graded.current) return;
-    graded.current = true;
-    const c = skip ? false : (self ?? matches(e, answer)),
-      assessed = !skip && (!e.audio || played.current) && (!revealed || self !== undefined),
-      result: Result = {
-        exerciseId: e.id,
-        skill: e.skill,
-        correct: c,
-        assessed,
-        selfRated: self !== undefined,
-      };
-    const dur = Math.max(0, Math.min(120000, Date.now() - itemStart.current));
-    elapsed.current += dur;
-    setCorrect(c);
-    setChecked(true);
-    results.current.push(result);
-    const send = () => {
-      try {
-        const pending = onAttempt(
-          e,
-          answer,
-          c,
-          revealed || self !== undefined,
-          attempt.current,
-          result,
-          dur,
-          { skip, revealed, played: played.current, self },
-        );
-        if (pending instanceof Promise) {
-          setSyncing(true);
-          setSyncFailed(false);
-          pending
-            .then(() => {
-              setSyncing(false);
-              retry.current = null;
-            })
-            .catch((err) => {
-              setSyncing(false);
-              setSyncFailed(true);
-              setMessage(err instanceof Error ? err.message : 'Progress was not saved. Retry.');
-            });
-        }
-      } catch (err) {
-        setSyncFailed(true);
-        setMessage('Progress was not saved. Retry.');
-      }
+  const online = !!loadAudio;
+  const finished = i >= data.exercises.length;
+  const choice = !!e?.choices?.length;
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [i]);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      clearTimeout(timer.current);
+      recorder.current?.stream.getTracks().forEach((track) => track.stop());
+      if (speechUrl.current) URL.revokeObjectURL(speechUrl.current);
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
     };
-    retry.current = send;
-    send();
+  }, []);
+  useEffect(
+    () => () => {
+      if (replay) URL.revokeObjectURL(replay);
+    },
+    [replay],
+  );
+
+  async function submit(skip = false, self?: boolean) {
+    if (inFlight.current || grade || (e.kind === 'speak' && mic !== 'idle')) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+    const assessed = !skip && (!e.audio || heard) && (!revealed || self !== undefined);
+    const correct = !skip && (self ?? matches(e, answer));
+    const local = { exerciseId: e.id, skill: e.skill, correct, assessed, selfRated: self !== undefined };
+    const duration = Math.max(0, Math.min(120000, Date.now() - itemStart.current));
+    inFlight.current = true;
+    setSaving(true);
+    setMessage('');
+    try {
+      const saved = await onAttempt(
+        e,
+        answer,
+        correct,
+        revealed || self !== undefined,
+        attempt.current,
+        local,
+        duration,
+        { skip, revealed, played: heard, recording: online && !skip ? recording : undefined },
+      );
+      const result = saved ?? local;
+      elapsed.current += duration;
+      results.current.push(result);
+      setGrade(result);
+      setRecording(undefined);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not check your answer. Try again.');
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   }
+
+  async function play() {
+    if (!e.audio || audioLoading || !player.current) return;
+    const audio = player.current;
+    setMessage('');
+    if (!speechUrl.current && loadAudio) {
+      setAudioLoading(true);
+      try {
+        const blob = await loadAudio(e);
+        if (!active.current) return;
+        speechUrl.current = URL.createObjectURL(blob);
+        audio.src = speechUrl.current;
+      } catch (err) {
+        if (active.current && say(e.audio)) setHeard(true);
+        else if (active.current)
+          setMessage(err instanceof Error ? err.message : 'Could not load Persian audio.');
+        return;
+      } finally {
+        setAudioLoading(false);
+      }
+    }
+    if (speechUrl.current) {
+      try {
+        audio.currentTime = 0;
+        await audio.play();
+      } catch {
+        if (audio.error) {
+          URL.revokeObjectURL(speechUrl.current);
+          speechUrl.current = '';
+          setMessage('Could not play Persian audio. Try loading it again.');
+        } else setMessage('Audio is ready. Tap Play audio again to listen.');
+      }
+    } else if (say(e.audio)) setHeard(true);
+    else
+      setMessage(
+        'No Persian system voice available. You can skip or reveal the text without a listening score.',
+      );
+  }
+
   async function capture() {
-    if (recording) {
-      rec.current?.stop();
-      setRecording(false);
+    if (mic === 'recording' && recorder.current?.state === 'recording') {
+      setMic('finalizing');
+      recorder.current.stop();
       return;
     }
+    if (mic !== 'idle') return;
+    let stream: MediaStream | undefined;
+    setMic('opening');
+    setMessage('');
+    setReplay(undefined);
+    setRecording(undefined);
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const r = new MediaRecorder(stream.current);
-      rec.current = r;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+      if (!active.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const r = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      recorder.current = r;
       const chunks: Blob[] = [];
-      r.ondataavailable = (x) => chunks.push(x.data);
+      r.ondataavailable = (event) => chunks.push(event.data);
       r.onstop = () => {
-        setClip(URL.createObjectURL(new Blob(chunks, { type: r.mimeType })));
-        stream.current?.getTracks().forEach((t) => t.stop());
+        clearTimeout(timer.current);
+        r.stream.getTracks().forEach((track) => track.stop());
+        recorder.current = null;
+        if (!active.current) return;
+        setMic('idle');
+        const clip = new Blob(chunks, { type: r.mimeType || chunks[0]?.type });
+        if (!clip.size) setMessage('Nothing was recorded. Try again.');
+        else if (online) setRecording(clip);
+        else setReplay(URL.createObjectURL(clip));
+      };
+      r.onerror = () => {
+        if (active.current) setMessage('Recording was interrupted. Try again.');
       };
       r.start();
-      setRecording(true);
+      setMic('recording');
+      timer.current = setTimeout(() => {
+        if (r.state !== 'recording') return;
+        setMic('finalizing');
+        r.stop();
+      }, 15000);
     } catch {
-      setMessage('Microphone permission unavailable. You may self-practice aloud.');
+      stream?.getTracks().forEach((track) => track.stop());
+      setMic('idle');
+      setMessage(
+        online
+          ? 'Microphone access is unavailable. Check your permissions or skip without a score.'
+          : 'Microphone access is unavailable. You can still practice aloud.',
+      );
     }
   }
+
   function next() {
-    if (syncing || syncFailed) return;
-    if (i === data.exercises.length - 1) {
-      setFinished(true);
-      return;
-    }
+    player.current?.pause();
+    if (speechUrl.current) URL.revokeObjectURL(speechUrl.current);
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    speechUrl.current = '';
     setI(i + 1);
     setAnswer('');
-    setChecked(false);
-    setCorrect(false);
+    setGrade(undefined);
     setRevealed(false);
     setMessage('');
-    setClip('');
-    graded.current = false;
-    played.current = false;
+    setReplay(undefined);
+    setHeard(false);
     itemStart.current = Date.now();
     attempt.current = id();
   }
   function finish(keep: boolean) {
     onFinish(session.current, elapsed.current / 60000, results.current, keep);
   }
+
   if (finished)
     return (
       <div className="runner">
@@ -225,11 +228,13 @@ export function Runner({
           <div className="finish-icon">
             <CheckCircle2 size={60} />
           </div>
-          <h1>آفرین!</h1>
+          <h1 dir="rtl" lang="fa">
+            آفرین!
+          </h1>
           <h2>{data.assessment ? 'Starting point saved' : 'Practice complete'}</h2>
           <p>
             {data.assessment
-              ? 'Your next exercises will adapt to each skill. Speaking is self-rated until transcription is connected.'
+              ? 'Your next exercises will adapt to each skill.'
               : results.current.filter((r) => r.correct && r.assessed !== false && !r.selfRated).length +
                 ' unassisted correct · ' +
                 results.current.length +
@@ -246,33 +251,34 @@ export function Runner({
         </div>
       </div>
     );
-  if (!e)
-    return (
-      <div className="runner">
-        <Button onClick={onClose}>Return home</Button>
-      </div>
-    );
   const reason = data.reasons?.[e.id];
-  const choice = !!e.choices?.length;
+  const busy = saving || audioLoading || mic !== 'idle';
   return (
-    <div className="runner">
+    <div className="runner" dir="ltr">
       <div className="runner-top">
-        <button aria-label="Close lesson" disabled={syncing} onClick={onClose}>
+        <button aria-label="Close lesson" disabled={saving} onClick={onClose}>
           <X />
         </button>
-        <div className="bar">
+        <div
+          className="bar"
+          role="progressbar"
+          aria-label="Practice progress"
+          aria-valuemin={0}
+          aria-valuenow={i}
+          aria-valuemax={data.exercises.length}
+        >
           <i style={{ width: (100 * i) / data.exercises.length + '%' }} />
         </div>
         <span>
           {i + 1}/{data.exercises.length}
         </span>
       </div>
-      <div className="exercise-card">
+      <div className="exercise-card" key={i}>
         <p className="eyebrow">
           {data.title} · {label[e.skill]}
           {reason === 'due' || reason === 'weak' || reason === 'saved' ? ' · RECALL' : ''}
         </p>
-        <h1>{e.prompt}</h1>
+        <h1 dir="auto">{e.prompt}</h1>
         {e.persian && (
           <div className="prompt-persian" lang="fa" dir="auto">
             {e.persian}
@@ -280,23 +286,14 @@ export function Runner({
         )}
         {e.audio && (
           <div>
-            <Button
-              secondary
-              onClick={() => {
-                if (say(e.audio!)) {
-                  played.current = true;
-                  setMessage('');
-                } else
-                  setMessage(
-                    'No Persian system voice available. You can skip or reveal the text, without a listening score.',
-                  );
-              }}
-            >
-              <Volume2 /> Play audio
+            <Button secondary disabled={audioLoading || saving} onClick={play}>
+              <Volume2 /> {audioLoading ? 'Loading audio…' : 'Play audio'}
             </Button>
-            <button className="text-button" onClick={() => setRevealed(true)}>
+            <button className="text-button" disabled={saving || !!grade} onClick={() => setRevealed(true)}>
               Reveal transcript
             </button>
+            <audio ref={player} onPlaying={() => setHeard(true)} />
+            {online && <small>Listening voice may be AI-generated.</small>}
             {revealed && <div className="prompt-persian">{fa(e.audio)}</div>}
           </div>
         )}
@@ -307,7 +304,8 @@ export function Runner({
                 className={answer === c ? 'chosen' : ''}
                 key={c}
                 onClick={() => setAnswer(c)}
-                disabled={checked}
+                disabled={saving || !!grade}
+                dir="auto"
               >
                 {c}
               </button>
@@ -316,82 +314,122 @@ export function Runner({
         ) : e.kind === 'speak' ? (
           <div className="speak">
             <button
-              className={'record ' + (recording ? 'recording' : '')}
+              className={'record ' + (mic === 'recording' ? 'recording' : '')}
               onClick={capture}
-              disabled={checked}
+              aria-label={
+                mic === 'recording' ? 'Stop recording' : recording ? 'Record again' : 'Record answer'
+              }
+              disabled={saving || !!grade || mic === 'opening' || mic === 'finalizing'}
             >
-              <Mic size={34} />
+              {mic === 'recording' ? <Square size={30} /> : <Mic size={34} />}
             </button>
-            <p>{recording ? 'Recording… tap to stop' : 'Tap to record or say it aloud'}</p>
-            {clip && <audio controls src={clip} />}
-            <p className="muted">Local recording only; evaluate your own speaking honestly.</p>
-            <Button secondary onClick={() => setRevealed(true)}>
-              Reveal model response
-            </Button>
-            {revealed && (
-              <div className="feedback">
-                {fa(e.answers.join(' / ') || e.explanation)}
-                <div className="inline-form">
-                  <Button onClick={() => grade(true)} disabled={checked}>
-                    I recalled it
-                  </Button>
-                  <Button secondary onClick={() => grade(false)} disabled={checked}>
-                    Needs work
-                  </Button>
-                </div>
-              </div>
+            <p>
+              {mic === 'recording'
+                ? 'Recording… tap to stop'
+                : mic === 'opening'
+                  ? 'Opening microphone…'
+                  : recording
+                    ? 'Recording ready to check'
+                    : online
+                      ? 'Tap to record your answer'
+                      : 'Tap to record or say it aloud'}
+            </p>
+            {online ? (
+              !grade && (
+                <p className="muted">
+                  Check answer sends your recording to OpenAI. Feedback checks what you said.
+                </p>
+              )
+            ) : (
+              <>
+                {replay && <audio controls src={replay} />}
+                <p className="muted">Preview recording stays on this device.</p>
+                <Button secondary onClick={() => setRevealed(true)} disabled={busy || !!grade}>
+                  Reveal model response
+                </Button>
+                {revealed && !grade && (
+                  <div className="feedback">
+                    <div dir="auto">{e.answers.join(' / ') || e.explanation}</div>
+                    <div className="inline-form">
+                      <Button onClick={() => submit(false, true)} disabled={busy}>
+                        I recalled it
+                      </Button>
+                      <Button secondary onClick={() => submit(false, false)} disabled={busy}>
+                        Needs work
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         ) : (
           <textarea
-            dir="rtl"
-            lang="fa"
+            dir={answer ? 'auto' : 'rtl'}
             placeholder="پاسخ شما…"
             value={answer}
-            disabled={checked}
-            onChange={(x) => setAnswer(x.target.value)}
+            maxLength={2000}
+            disabled={saving || !!grade}
+            onChange={(event) => setAnswer(event.target.value)}
           />
         )}
-        {message && <div className="notice">{message}</div>}
-        {checked && (
-          <div className={'feedback ' + (correct ? 'good' : 'bad')}>
+        {message && (
+          <div className="notice" role="status">
+            {message}
+          </div>
+        )}
+        {grade && (
+          <div className={'feedback ' + (grade.correct ? 'good' : 'bad')} aria-live="polite">
             <strong>
-              {results.current.at(-1)?.assessed === false
-                ? 'Not scored'
-                : correct
-                  ? 'Well done!'
-                  : 'Keep practicing'}
+              {grade.assessed === false ? 'Not scored' : grade.correct ? 'Well done!' : 'Keep practicing'}
             </strong>
-            <p>{e.explanation}</p>
-            <div className="fa" dir="rtl">
-              {e.answers.join(' / ')}
-            </div>
-            {!correct && e.kind === 'type' && (
-              <small>Local grading checks known alternatives only. AI validation is not connected.</small>
+            {grade.transcript && (
+              <p>
+                Heard: <bdi lang="fa">{grade.transcript}</bdi>
+              </p>
+            )}
+            {grade.feedback && (
+              <p dir="ltr" lang="en">
+                {grade.feedback}
+              </p>
+            )}
+            <p dir="auto">{e.explanation}</p>
+            {(grade.example ? [grade.example] : e.answers).map((example) => (
+              <div className="feedback-example" dir="auto" key={example}>
+                {example}
+              </div>
+            ))}
+            {!grade.correct && e.kind === 'type' && !online && (
+              <small>Preview checks known answers only.</small>
             )}
           </div>
         )}
         <div className="runner-actions">
-          {checked ? (
-            syncFailed ? (
-              <Button onClick={() => retry.current?.()}>Retry saving</Button>
-            ) : (
-              <Button disabled={syncing} onClick={next}>
-                {syncing ? 'Saving…' : 'Continue'} <ArrowRight />
+          {grade ? (
+            <Button disabled={audioLoading} onClick={next}>
+              Continue <ArrowRight />
+            </Button>
+          ) : (
+            (e.kind !== 'speak' || online) && (
+              <Button
+                onClick={() => submit()}
+                disabled={
+                  busy ||
+                  (e.kind === 'speak' ? !recording : !answer.trim() || (!!e.audio && !heard && !revealed))
+                }
+              >
+                {saving ? 'Checking…' : 'Check answer'}
               </Button>
             )
-          ) : e.kind !== 'speak' ? (
-            <Button onClick={() => grade()} disabled={!answer.trim()}>
-              Check answer
-            </Button>
-          ) : null}
-          {!checked && (
-            <button className="text-button" onClick={() => grade(undefined, true)}>
+          )}
+          {!grade && (
+            <button className="text-button" disabled={busy} onClick={() => submit(true)}>
               Skip this exercise
             </button>
           )}
           <button
             className="text-button"
+            disabled={saving}
             onClick={() => {
               onFlag(e);
               setMessage('Flagged for review.');

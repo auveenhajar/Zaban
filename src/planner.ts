@@ -6,6 +6,10 @@ export type Result = {
   assessed?: boolean;
   selfRated?: boolean;
   exerciseId: string;
+  attemptId?: string;
+  feedback?: string;
+  example?: string;
+  transcript?: string;
 };
 export type PlannedPractice = {
   id: string;
@@ -170,6 +174,19 @@ export function planDaily(s: State, now = new Date()): PlannedPractice {
       (recent.has(reviewKey(e)) ? 18 : 0);
     return score(a) - score(b) || a.id.localeCompare(b.id);
   });
+  // Introduce receptive material with curated choices when the same objective has both formats.
+  // Keep dictation, placement, and due/weak production recall on their existing paths.
+  const choiceIntroductions = new Map<string, Exercise>();
+  for (const e of freshSorted) {
+    const key = reviewKey(e);
+    if (
+      e.choices?.length &&
+      (e.skill === 'script' || e.skill === 'reading' || e.skill === 'vocabulary') &&
+      !recent.has(key) &&
+      !choiceIntroductions.has(key)
+    )
+      choiceIntroductions.set(key, e);
+  }
   // Always leave an oral opportunity available; keep a strong oral learner on appropriately hard material.
   if (!taken.some(oral)) {
     const e = freshSorted.find(oral);
@@ -200,7 +217,7 @@ export function planDaily(s: State, now = new Date()): PlannedPractice {
       return score(a) - score(b) || a.id.localeCompare(b.id);
     });
     const e = options[0];
-    add(e, 'new');
+    add(choiceIntroductions.get(reviewKey(e)) ?? e, 'new');
     skillCount[e.skill] = (skillCount[e.skill] || 0) + 1;
   }
   // If new content is exhausted keep practicing due, then weak/least-recently-retrieved cards.

@@ -1,4 +1,4 @@
-import { lessons } from './content.ts';
+import { lessons, type Exercise } from './content.ts';
 import { complete, dateKey, isReminderTime, matches, record, type State } from './engine.ts';
 import { advancePlan, beginPlan, planDaily, placementScores, type Result } from './planner.ts';
 export type SessionCommand =
@@ -26,7 +26,54 @@ export type SessionCommand =
 export class SessionError extends Error {}
 const uuid = (s: unknown): s is string =>
   typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
-export function mutateSession(s: State, c: SessionCommand, now = new Date()): State {
+export type AnswerCommand = Extract<SessionCommand, { action: 'answer' }>;
+export type PracticeEvaluation = {
+  correct: boolean;
+  feedback: string;
+  example?: string;
+  transcript?: string;
+};
+export function currentExercise(s: State, sessionId: unknown, exerciseId: unknown): Exercise {
+  const p = s.pendingSession;
+  if (!p || p.sessionId !== sessionId || !uuid(sessionId))
+    throw new SessionError('Session unavailable; refresh your practice.');
+  const e = p.exercises[p.cursor || 0];
+  if (!e || e.id !== exerciseId) throw new SessionError('Exercise out of sequence.');
+  return e;
+}
+export function answerExercise(s: State, c: AnswerCommand) {
+  const p = s.pendingSession;
+  if (!uuid(c.attempt_id)) throw new SessionError('Invalid attempt');
+  if (
+    s.attempts.some((a) => a.id === c.attempt_id) ||
+    (p?.sessionId === c.session_id &&
+      p?.results?.some(
+        (r) =>
+          r.attemptId === c.attempt_id ||
+          (!r.attemptId &&
+            r.exerciseId === c.exercise_id &&
+            p.exercises[p.cursor || 0]?.id !== c.exercise_id),
+      ))
+  )
+    return null;
+  if (typeof c.response !== 'string' || c.response.length > 2000) throw new SessionError('Invalid response');
+  return currentExercise(s, c.session_id, c.exercise_id);
+}
+export const needsLanguageGrade = (e: Exercise, response: string) =>
+  e.kind === 'type' &&
+  !e.choices?.length &&
+  !e.audio &&
+  e.skill !== 'script' &&
+  e.skill !== 'spelling' &&
+  !!response.trim() &&
+  !matches(e, response);
+
+export function mutateSession(
+  s: State,
+  c: SessionCommand,
+  now = new Date(),
+  evaluation?: PracticeEvaluation,
+): State {
   switch (c.action) {
     case 'start': {
       if (!uuid(c.session_id)) throw new SessionError('Invalid session');
@@ -37,27 +84,29 @@ export function mutateSession(s: State, c: SessionCommand, now = new Date()): St
       };
     }
     case 'answer': {
-      const p = s.pendingSession;
-      if (
-        s.attempts.some((a) => a.id === c.attempt_id) ||
-        (p?.results?.some((r) => r.exerciseId === c.exercise_id) &&
-          p.exercises[p.cursor || 0]?.id !== c.exercise_id)
-      )
-        return s;
-      if (!p || p.sessionId !== c.session_id || !uuid(c.attempt_id))
-        throw new SessionError('Session unavailable; refresh your practice.');
-      const e = p.exercises[p.cursor || 0];
-      if (!e || e.id !== c.exercise_id) throw new SessionError('Exercise out of sequence.');
-      if (typeof c.response !== 'string' || c.response.length > 2000)
-        throw new SessionError('Invalid response');
-      const self = e.kind === 'speak' && typeof c.self_correct === 'boolean';
-      if (!c.skip && e.kind === 'speak' && !self) throw new SessionError('Self-evaluate your spoken answer.');
+      const e = answerExercise(s, c);
+      if (!e) return s;
+      const self = !evaluation && !c.skip && e.kind === 'speak' && typeof c.self_correct === 'boolean';
+      if (!c.skip && e.kind === 'speak' && !self && !evaluation)
+        throw new SessionError('Submit a recording for speaking feedback.');
       const assessed = !c.skip && (!e.audio || c.played === true) && (!c.revealed || self);
-      const correct = c.skip ? false : self ? c.self_correct === true : matches(e, c.response);
-      const result: Result = { skill: e.skill, exerciseId: e.id, correct, assessed, selfRated: self };
+      const correct = c.skip
+        ? false
+        : (evaluation?.correct ?? (self ? c.self_correct === true : matches(e, c.response)));
+      const result: Result = {
+        ...evaluation,
+        skill: e.skill,
+        exerciseId: e.id,
+        attemptId: c.attempt_id,
+        correct,
+        assessed,
+        selfRated: self,
+      };
       const elapsed = typeof c.elapsed_ms === 'number' && Number.isFinite(c.elapsed_ms) ? c.elapsed_ms : 0;
-      const n = assessed ? record(s, e, c.response, correct, !!c.revealed || self, c.attempt_id, now) : s;
-      return { ...n, pendingSession: advancePlan(p, result, elapsed) };
+      const n = assessed
+        ? record(s, e, evaluation?.transcript ?? c.response, correct, !!c.revealed || self, c.attempt_id, now)
+        : s;
+      return { ...n, pendingSession: advancePlan(s.pendingSession!, result, elapsed) };
     }
     case 'finish': {
       if (s.sessions[c.session_id]) return s;
