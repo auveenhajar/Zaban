@@ -835,6 +835,19 @@ form:not(.inline-form) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.learner-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.learner-row .learner-limit {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: end;
+}
+.learner-limit button {
+  white-space: nowrap;
+}
 .learner-usage {
   background: #f5f6f1;
   border-radius: 10px;
@@ -850,6 +863,9 @@ form:not(.inline-form) {
   background: #e3e6dd;
   color: #59665b;
   opacity: 1;
+}
+.persian-name-input {
+  color: #171717;
 }
 .profile-section select {
   width: 100%;

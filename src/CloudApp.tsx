@@ -158,7 +158,7 @@ function ProfileSection({ title, children }: { title: string; children: React.Re
 }
 
 type Usage = {
-  purpose: 'legacy' | 'word_lookup' | 'daily_readings';
+  purpose: 'legacy' | 'word_lookup' | 'daily_readings' | 'persian_name';
   model: string | null;
   requests: number;
   metered_requests: number;
@@ -183,8 +183,51 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 const usageLabels = {
   word_lookup: 'Vocabulary lookups',
   daily_readings: 'Shared daily readings (app-wide)',
+  persian_name: 'Persian name setup (app-wide)',
   legacy: 'Historical usage (unclassified)',
 };
+
+function LearnerAiLimit({
+  learner,
+  disabled,
+  onSave,
+}: {
+  learner: LearnerReport['accounts'][number];
+  disabled: boolean;
+  onSave: (cents: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? (learner.monthly_limit_cents / 100).toFixed(2);
+  const cents = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value) ? Math.round(Number(value) * 100) : NaN;
+  const unchanged = !Number.isFinite(cents) || cents > 10000 || cents === learner.monthly_limit_cents;
+  return (
+    <form
+      className="learner-limit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!disabled && !unchanged) onSave(cents);
+      }}
+    >
+      <label>
+        Monthly AI limit (USD)
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          max="100"
+          step="0.01"
+          required
+          value={value}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      </label>
+      <button className="primary" disabled={disabled || unchanged}>
+        Save Limit
+      </button>
+    </form>
+  );
+}
 
 function ManageLearners({ ownerId }: { ownerId: string }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -257,6 +300,32 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
             ...current,
             accounts: current.accounts.map((learner) =>
               learner.id === id ? { ...learner, status } : learner,
+            ),
+          },
+      );
+      setRefreshCount((count) => count + 1);
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAiLimit(id: string, cents: number) {
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await cloudCall<{ monthly_limit_cents: number }>({
+        action: 'account_ai_limit',
+        user_id: id,
+        monthly_limit_cents: cents,
+      });
+      setReport(
+        (current) =>
+          current && {
+            ...current,
+            accounts: current.accounts.map((learner) =>
+              learner.id === id ? { ...learner, ...result } : learner,
             ),
           },
       );
@@ -405,14 +474,13 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
                     </div>
                   </div>
                   {learner.id !== ownerId && (
-                    <div className="button-row">
+                    <div className="learner-actions">
                       {learner.status === 'active' && (
-                        <Button secondary disabled={busy} onClick={() => void getSetupLink(learner.id)}>
+                        <Button disabled={busy} onClick={() => void getSetupLink(learner.id)}>
                           Get Setup Link
                         </Button>
                       )}
                       <Button
-                        secondary
                         disabled={busy || loading}
                         onClick={() =>
                           void changeStatus(learner.id, learner.status === 'active' ? 'suspended' : 'active')
@@ -463,9 +531,12 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
                       </div>
                     </>
                   )}
-                  <p className="profile-help">
-                    Monthly AI limit: {usd.format(learner.monthly_limit_cents / 100)}
-                  </p>
+                  <LearnerAiLimit
+                    key={learner.monthly_limit_cents}
+                    learner={learner}
+                    disabled={busy || loading}
+                    onSave={(cents) => void saveAiLimit(learner.id, cents)}
+                  />
                   {learner.usage.length === 0 && (
                     <p className="profile-help">No usage recorded this month.</p>
                   )}
@@ -531,7 +602,7 @@ export function CloudApp() {
     [pushSubscribed, setPushSubscribed] = useState<boolean | null>(null),
     [reminderOpen, setReminderOpen] = useState(false),
     [timeDraft, setTimeDraft] = useState(''),
-    [nameDraft, setNameDraft] = useState(''),
+    [nameDraft, setNameDraft] = useState<string | null>(null),
     [forgotPassword, setForgotPassword] = useState(() => location.hash === forgotPasswordHash),
     [invalidAuthLink, setInvalidAuthLink] = useState(false);
   const userId = useRef<string | null>(null);
@@ -616,6 +687,7 @@ export function CloudApp() {
     setError('');
     try {
       await command(body);
+      if (body.action === 'name') setNameDraft(null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -690,9 +762,30 @@ export function CloudApp() {
     if (!cloud) return;
     setTimeDraft(isReminderTime(cloud.state.prefs.time) ? cloud.state.prefs.time : '');
   }, [cloud?.profile.id]);
+  const accountId = cloud?.profile.id;
+  const savedName = cloud?.state.prefs.faName;
   useEffect(() => {
-    setNameDraft(cloud?.state.prefs.faName || '');
-  }, [cloud?.profile.id, cloud?.state.prefs.faName]);
+    setNameDraft(null);
+  }, [accountId]);
+  useEffect(() => {
+    if (!accountId || !setup || passwordSetup || savedName !== undefined) return;
+    let active = true;
+    void cloudCall<{ faName: string | null }>({ action: 'persian_name' })
+      .then(({ faName }) => {
+        if (!active || !faName) return;
+        setCloud((current) =>
+          current?.profile.id === accountId && current.state.prefs.faName === undefined
+            ? { ...current, state: { ...current.state, prefs: { ...current.state.prefs, faName } } }
+            : current,
+        );
+      })
+      .catch(() => {
+        // Keep the greeting and profile usable without automatic spelling.
+      });
+    return () => {
+      active = false;
+    };
+  }, [accountId, setup, passwordSetup, savedName]);
   // Detect whether this device already has a push subscription.
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -1058,7 +1151,7 @@ export function CloudApp() {
             <div className="greeting">
               <div className="greeting-text">
                 <h1 dir="rtl" lang="fa">
-                  سلام، {s.prefs.faName || profile.name}!
+                  {s.prefs.faName ? `سلام، ${s.prefs.faName}!` : 'سلام!'}
                 </h1>
               </div>
             </div>
@@ -1267,25 +1360,25 @@ export function CloudApp() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!busy && nameDraft.trim() !== (s.prefs.faName || ''))
+                  if (!busy && nameDraft !== null && nameDraft.trim() !== s.prefs.faName)
                     void saveProfilePreference({ action: 'name', faName: nameDraft.trim() });
                 }}
               >
                 <label>
                   Your name in Persian
                   <input
+                    className="persian-name-input"
                     lang="fa"
                     dir="rtl"
                     maxLength={40}
-                    value={nameDraft}
+                    value={nameDraft ?? s.prefs.faName ?? ''}
                     onChange={(e) => setNameDraft(e.target.value)}
-                    placeholder="آوین"
                     disabled={busy}
                   />
                 </label>
                 <button
                   className="primary save-persian-name"
-                  disabled={busy || nameDraft.trim() === (s.prefs.faName || '')}
+                  disabled={busy || nameDraft === null || nameDraft.trim() === s.prefs.faName}
                 >
                   Save Name
                 </button>

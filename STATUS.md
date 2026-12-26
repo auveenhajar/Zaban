@@ -90,3 +90,9 @@ This section supersedes earlier contradictory milestone status.
 
 - Active and Disabled accounts appear in separate groups. Disabled starts collapsed, and the owner appears in Active without a disable action.
 - Reactivated accounts can share a setup link: a replacement invitation for pending accounts or the app sign-in/install link for confirmed accounts. Mobile WebKit and mocked Edge checks verified both paths.
+
+## Editable AI limits and Persian names — 2026-12-26
+
+- The owner can edit monthly AI limits on the roster. Active learner actions are full-width.
+- Cloud profiles without a saved Persian name get a one-time, app-budgeted transliteration from the display name. Manual edits and cleared names are preserved, and the input has no placeholder.
+- 42 unit/SQL tests, 3 browser tests, mobile WebKit and mocked Edge checks, the production build, and Deno typechecks passed.

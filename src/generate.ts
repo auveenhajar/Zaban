@@ -35,6 +35,26 @@ export function parseWordLookup(raw: unknown): WordLookup | null {
   return { fa, en, explanation };
 }
 
+export function persianName(value: unknown): string | null {
+  const name = text(value, 40);
+  if (!name || !/^[\p{Script=Arabic}\p{M}\u200c -]+$/u.test(name) || !/\p{L}/u.test(name)) return null;
+  return name.replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+}
+
+export function buildPersianNamePrompt(name: string) {
+  return {
+    system:
+      'Transliterate the given personal name as it is pronounced into natural Persian (Farsi) script. Preserve the name and its order; do not translate its meaning, substitute another name, or add a title or greeting. Return only the Persian spelling in the supplied JSON schema.',
+    user: JSON.stringify({ name }),
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name'],
+      properties: { name: { type: 'string' } },
+    },
+  };
+}
+
 export function buildDailyReadingPrompt(day: string, previous: DailyReadings) {
   const passage = {
     type: 'object',

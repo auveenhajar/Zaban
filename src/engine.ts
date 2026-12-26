@@ -27,7 +27,7 @@ export type Prefs = {
   timezone: string;
   reminders: boolean;
   time: string;
-  faName?: string;
+  faName?: string; // An empty string is an explicitly cleared display name.
 };
 export type State = {
   attempts: Attempt[];

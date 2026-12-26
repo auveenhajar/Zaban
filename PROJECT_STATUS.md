@@ -5,6 +5,18 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Editable AI limits and Persian names (2026-12-26)
+
+- The owner can edit any account's monthly AI limit in dollars, including their own. The API stores
+  cents, audits changes, and uses the existing budget lock. The app-wide cap is unchanged.
+- Active learner actions are full-width green buttons. For a new or existing account with no saved
+  Persian name, Zaban fills the greeting and name field using the existing Persian spelling or one
+  budget-gated transliteration. Automatic name setup uses the shared app budget and is shown separately
+  in usage. Manual spellings and deliberately cleared names are preserved; the editor has no placeholder.
+- 42 unit/SQL tests, 3 preview browser tests, the production build, and both Edge typechecks passed.
+  Mobile WebKit and a mocked Edge API verified limit editing, full-width actions, automatic names,
+  and preserving a cleared name. No paid calls were made in verification.
+
 ## Learner reactivation and setup links (2026-12-26)
 
 - The roster includes the owner and separates Active accounts from a collapsed Disabled list. The

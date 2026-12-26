@@ -854,7 +854,6 @@ export function App() {
                   dir="rtl"
                   value={s.prefs.faName || ''}
                   onChange={(e) => prefs({ faName: e.target.value })}
-                  placeholder="آوین"
                 />
               </label>
               <label className="toggle">

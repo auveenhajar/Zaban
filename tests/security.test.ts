@@ -164,4 +164,56 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
     ).toEqual([{ purpose: 'word_lookup' }]);
     await db.exec('reset role');
   });
+  it('lets only the owner edit monthly limits, including their own', async () => {
+    const owner = '33333333-3333-4333-8333-333333333333';
+    const edit = 'select public.zaban_set_ai_limit($1,$2,$3) as cents';
+    await as(owner);
+    await expect(db.query(edit, [owner, u1, 300])).rejects.toThrow();
+    await db.exec('reset role; set role service_role');
+    await expect(db.query(edit, [u1, u1, 300])).rejects.toThrow('Owner access required');
+    await expect(db.query(edit, [owner, u1, -1])).rejects.toThrow('Invalid monthly AI limit');
+    expect((await db.query(edit, [owner, owner, 300])).rows).toEqual([{ cents: 300 }]);
+    expect((await db.query(edit, [owner, u1, 0])).rows).toEqual([{ cents: 0 }]);
+    expect(
+      (
+        await db.query(
+          "select details->>'monthly_limit_cents' as cents from public.audit_logs where actor=$1 and action='ai_limit_changed' order by (details->>'monthly_limit_cents')::int",
+          [owner],
+        )
+      ).rows,
+    ).toEqual([{ cents: '0' }, { cents: '300' }]);
+    await db.exec('reset role');
+  });
+  it('initializes a Persian name once within the shared budget and preserves manual clears', async () => {
+    const owner = '33333333-3333-4333-8333-333333333333';
+    const reserve = 'select public.zaban_reserve_persian_name($1) as reservation';
+    const save = 'select public.zaban_save_persian_name($1,$2) as name';
+    await as(u2);
+    await expect(db.query(reserve, [u2])).rejects.toThrow();
+    await expect(db.query(save, [u2, 'میسون'])).rejects.toThrow();
+    await db.exec('reset role');
+    await db.query("update public.profiles set status='active', monthly_limit_cents=0 where id=$1", [u2]);
+    await db.query(`update public.learner_state set state='{"xp":20,"prefs":{}}' where user_id=$1`, [u2]);
+    await db.query(`insert into public.learner_state(user_id,state) values ($1,'{"prefs":{"faName":""}}')`, [
+      owner,
+    ]);
+    await db.exec('set role service_role');
+    await db.query('update public.ai_limits set monthly_limit_cents=9');
+    expect((await db.query(reserve, [u2])).rows).toEqual([{ reservation: null }]);
+    await db.query('update public.ai_limits set monthly_limit_cents=20');
+    expect((await db.query(reserve, [owner])).rows).toEqual([{ reservation: null }]);
+    expect((await db.query(reserve, [u2])).rows).toEqual([{ reservation: expect.any(String) }]);
+    expect((await db.query(reserve, [u2])).rows).toEqual([{ reservation: null }]);
+    expect((await db.query(save, [owner, 'آوین'])).rows).toEqual([{ name: null }]);
+    expect((await db.query(save, [u2, 'میسون'])).rows).toEqual([{ name: 'میسون' }]);
+    expect((await db.query(save, [u2, 'مِیسون'])).rows).toEqual([{ name: null }]);
+    expect((await db.query('select state from public.learner_state where user_id=$1', [u2])).rows).toEqual([
+      { state: { xp: 20, prefs: { faName: 'میسون' } } },
+    ]);
+    await db.query('select public.zaban_set_ai_limit($1,$2,1)', [owner, u2]);
+    expect((await db.query("select public.reserve_ai_usage($1, 1, 'word_lookup') as id", [u2])).rows).toEqual(
+      [{ id: expect.any(String) }],
+    );
+    await db.exec('reset role');
+  });
 });

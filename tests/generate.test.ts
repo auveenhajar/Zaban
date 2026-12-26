@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { fresh } from '../src/engine';
 import { lessons, readingForDay, readingLevels, type Exercise } from '../src/content';
-import { parseDailyReadings } from '../src/generate';
+import { parseDailyReadings, persianName } from '../src/generate';
 import { planDaily } from '../src/planner';
 
 describe('daily readings', () => {
@@ -31,6 +31,14 @@ describe('daily readings', () => {
     };
     expect(parseDailyReadings(sample, yesterday)).toBeNull();
   });
+});
+
+it('accepts a Persian spelling and rejects mixed script and empty model output', () => {
+  expect(persianName(' ميسون ')).toBe('میسون');
+  expect(persianName('علی‌رضا نوری')).toBe('علی‌رضا نوری');
+  expect(persianName('Mason')).toBeNull();
+  expect(persianName('میسون Mason')).toBeNull();
+  expect(persianName('   ')).toBeNull();
 });
 
 it('keeps previously saved generated exercises available for practice', () => {

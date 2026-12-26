@@ -5,10 +5,12 @@ import { readingForDay, readingLevels, type DailyReadings } from '../_shared/con
 import { mutateSession, SessionError, type SessionCommand } from '../_shared/session.ts';
 import {
   buildDailyReadingPrompt,
+  buildPersianNamePrompt,
   buildWordPrompt,
   estimateLookupCents,
   parseDailyReadings,
   parseWordLookup,
+  persianName,
 } from '../_shared/generate.ts';
 const url = Deno.env.get('SUPABASE_URL')!;
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -223,6 +225,45 @@ Deno.serve(async (req) => {
         state: saved.state,
         revision: saved.revision,
       });
+    }
+    if (action === 'persian_name') {
+      const { data: learner, error } = await admin
+        .from('learner_state')
+        .select('name:state->prefs->>faName')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error || !learner) return json({ error: 'Progress unavailable' }, 503);
+      if (learner.name != null) return json({ faName: learner.name });
+
+      const profileName = profile.name.trim();
+      let spelling = persianName(profileName);
+      if (!spelling && aiConfigured && profileName.length > 0 && profileName.length <= 80) {
+        const { data: reservation } = await admin.rpc('zaban_reserve_persian_name', { p_user: user.id });
+        if (reservation) {
+          try {
+            const { system, user: prompt, schema } = buildPersianNamePrompt(profileName);
+            const result = await openAiRequest(
+              Deno.env.get('OPENAI_API_KEY')!,
+              Deno.env.get('ZABAN_TEXT_MODEL')!,
+              system,
+              prompt,
+              { type: 'json_schema', json_schema: { name: 'persian_profile_name', strict: true, schema } },
+              reservation,
+              512,
+            );
+            spelling = persianName(result?.name);
+          } catch {
+            // The greeting and manual name editor remain available if the provider is unavailable.
+          }
+        }
+      }
+      if (!spelling) return json({ faName: null });
+      const { data: saved, error: saveError } = await admin.rpc('zaban_save_persian_name', {
+        p_user: user.id,
+        p_name: spelling,
+      });
+      if (saveError) return json({ error: 'Could not save Persian name' }, 503);
+      return json({ faName: saved ?? null });
     }
     if (action === 'daily_readings') {
       const { data: learner, error } = await admin
@@ -464,6 +505,27 @@ Deno.serve(async (req) => {
         details: { target },
       });
       return json({ kind: 'invite', link: data.properties.action_link });
+    }
+    if (action === 'account_ai_limit') {
+      if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
+      const target = body.user_id;
+      const cents = body.monthly_limit_cents;
+      if (
+        typeof target !== 'string' ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target) ||
+        !Number.isInteger(cents) ||
+        cents < 0 ||
+        cents > 10000
+      )
+        return json({ error: 'Choose a monthly AI limit from $0 to $100' }, 400);
+      const { data, error } = await admin.rpc('zaban_set_ai_limit', {
+        p_owner: user.id,
+        p_user: target,
+        p_cents: cents,
+      });
+      if (error) return json({ error: 'Could not update the monthly AI limit' }, 503);
+      if (data == null) return json({ error: 'Account not found' }, 404);
+      return json({ monthly_limit_cents: data });
     }
     if (action === 'account_status') {
       if (!canManageLearners) return json({ error: 'Owner access required' }, 403);

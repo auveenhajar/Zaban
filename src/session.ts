@@ -123,7 +123,7 @@ export function mutateSession(s: State, c: SessionCommand, now = new Date()): St
     case 'name': {
       if (typeof c.faName !== 'string' || c.faName.length > 40) throw new SessionError('Invalid name');
       const faName = c.faName.trim();
-      return { ...s, prefs: { ...s.prefs, faName: faName || undefined } };
+      return { ...s, prefs: { ...s.prefs, faName } };
     }
     case 'reminders': {
       if (!isReminderTime(c.time)) throw new SessionError('Choose 11:29 PM or earlier.');
