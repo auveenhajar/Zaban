@@ -1096,11 +1096,12 @@ export function CloudApp() {
             });
             return next.state.pendingSession?.elapsedMs ?? totalElapsedMs;
           }}
-          loadAudio={async (e) => {
+          loadAudio={async (e, attemptId) => {
             const blob = await cloudCall<Blob>({
               action: 'audio',
               session_id: runner.sessionId,
               exercise_id: e.id,
+              attempt_id: attemptId,
             });
             return blob.slice(0, blob.size, 'audio/wav');
           }}

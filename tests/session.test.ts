@@ -1,11 +1,35 @@
 import { describe, it, expect } from 'vitest';
 import { fresh } from '../src/engine';
-import { mutateSession, needsLanguageGrade } from '../src/session';
+import { answeredExercise, mutateSession, needsLanguageGrade } from '../src/session';
 import { lessons } from '../src/content';
 const session = '12345678-1234-4234-8234-123456789012',
   attempt = '12345678-1234-4234-8234-123456789013',
   now = new Date('2026-12-25T19:00:00Z');
 describe('server adaptive session contract', () => {
+  it('allows pronunciation only for the most recently answered exercise and its saved attempt', () => {
+    const started = mutateSession(fresh(), { action: 'start', session_id: session }, now);
+    const [first, second] = started.pendingSession!.exercises;
+    expect(() => answeredExercise(started, session, first.id, attempt)).toThrow();
+    const answered = mutateSession(
+      started,
+      {
+        action: 'answer',
+        session_id: session,
+        exercise_id: first.id,
+        attempt_id: attempt,
+        response: '',
+        unknown: true,
+      },
+      now,
+    );
+    expect(answeredExercise(answered, session, first.id, attempt)).toMatchObject({
+      exercise: first,
+      result: { attemptId: attempt, unknown: true },
+    });
+    expect(() => answeredExercise(answered, session, second.id, attempt)).toThrow();
+    expect(() => answeredExercise(answered, session, first.id, session)).toThrow();
+    expect(() => answeredExercise(answered, attempt, first.id, attempt)).toThrow();
+  });
   it('saves a mini-lesson on the active cursor without changing recall scores or repeating its time on retry', () => {
     const initial = fresh();
     initial.prefs.timezone = 'UTC';

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { fresh } from '../src/engine';
 import { beginPlan, planDaily } from '../src/planner';
 import { miniLessons } from '../src/mini-lessons';
-import { exercisePrompt } from '../src/content';
+import { exercisePrompt, lessons } from '../src/content';
 test('install walkthrough, lesson, persisted progress and account isolation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'iPhone' }).click();
@@ -115,4 +115,58 @@ test('opens a mini-lesson before the matching exercise and keeps its place on mo
   await page.getByRole('button', { name: 'Resume practice' }).click();
   await expect(page.getByText('Mini-lesson', { exact: true })).not.toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(lesson.before));
+});
+
+test('listening and revealed Persian answers use quiet ear controls', async ({ page }) => {
+  const exercises = lessons.flatMap((lesson) => lesson.exercises);
+  const listening = exercises.find((e) => e.concept === 'hello-audio')!;
+  const writing = exercises.find((e) => e.concept === 'prevention')!;
+  const plan = beginPlan(
+    { id: 'ear-test', title: 'Ear test', exercises: [listening, writing] },
+    '12345678-1234-4234-8234-123456789012',
+    '2026-12-26',
+  );
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.addInitScript(
+    (seed) => {
+      localStorage.setItem('zaban-setup', '1');
+      localStorage.setItem('zaban-progress-v1:preview-owner', JSON.stringify(seed));
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+        value: class {
+          constructor(readonly text: string) {}
+        },
+      });
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+          getVoices: () => [{ lang: 'fa-IR' }],
+          cancel: () => {},
+          speak: (utterance: SpeechSynthesisUtterance) => {
+            document.body.dataset.spoken = utterance.text;
+            utterance.onstart?.(new Event('start') as SpeechSynthesisEvent);
+            utterance.onend?.(new Event('end') as SpeechSynthesisEvent);
+          },
+        },
+      });
+    },
+    { ...fresh(), onboarded: true, pendingSession: plan },
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
+  await page.getByRole('button', { name: 'Resume practice' }).click();
+  const transcript = page.getByRole('button', { name: 'Reveal transcript' });
+  await expect(transcript).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tap to hear the audio' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-spoken', listening.audio!);
+  await transcript.click();
+  await expect(page.getByText(listening.audio!, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: "I don't know" }).click();
+  await expect(page.getByText('Not scored')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: "I don't know" }).click();
+  const feedback = page.locator('.feedback');
+  await expect(feedback.locator('p')).toHaveText(['پیشگیری', 'pishgiri']);
+  const before = await feedback.innerText();
+  await feedback.getByRole('button', { name: 'Hear the Persian answer' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-spoken', 'پیشگیری');
+  expect(await feedback.innerText()).toBe(before);
 });

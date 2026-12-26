@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, CheckCircle2, Flag, Mic, Square, Volume2, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Ear, Flag, Mic, Square, X } from 'lucide-react';
 import { exercisePrompt, type Exercise } from './content';
 import { matches } from './engine';
-import { feedbackLines } from './feedback';
+import { feedbackLines, practiceFeedback } from './feedback';
 import { miniLessons, type MiniLesson, type MiniLessonId } from './mini-lessons';
 import type { PlannedPractice, Result } from './planner';
 import { recordingSampleRate, recordingSeconds, recordingWave } from './practice-audio';
+import { answerPronunciation, pronunciationAnswer } from './pronunciation';
 import { Button, fa, id, say } from './ui';
 
 function FeedbackText({ text, example = false }: { text: string; example?: boolean }) {
@@ -49,6 +50,42 @@ function AnswerKey({ exercise, shownExample }: { exercise: Exercise; shownExampl
   ));
 }
 
+type AudioKind = 'prompt' | 'answer';
+type Playback = { kind: AudioKind; status: 'loading' | 'playing' | 'retry' };
+
+function EarButton({
+  label,
+  status,
+  small = false,
+  disabled,
+  play,
+}: {
+  label: string;
+  status?: Playback['status'];
+  small?: boolean;
+  disabled?: boolean;
+  play: () => void;
+}) {
+  return (
+    <>
+      <button
+        className={`record ear${small ? ' ear-small' : ''}`}
+        data-playback={status}
+        aria-label={label}
+        aria-busy={status === 'loading'}
+        disabled={disabled || status === 'loading'}
+        onClick={play}
+        type="button"
+      >
+        <Ear size={small ? 24 : 34} aria-hidden="true" />
+      </button>
+      <span className="sr-only" role="status">
+        {status === 'retry' ? 'Audio did not play. Tap to retry.' : ''}
+      </span>
+    </>
+  );
+}
+
 export function Runner({
   data,
   onClose,
@@ -80,7 +117,7 @@ export function Runner({
   ) => void | Promise<{ result: Result; elapsedMs: number } | void>;
   onFlag: (e: Exercise) => void;
   onFinish: (session: string, min: number, results: Result[], keepLearning: boolean) => void;
-  loadAudio?: (e: Exercise) => Promise<Blob>;
+  loadAudio?: (e: Exercise, attemptId?: string) => Promise<Blob>;
 }) {
   const [i, setI] = useState(data.cursor || 0);
   const [lessonDone, setLessonDone] = useState(!!data.miniLesson?.dismissed);
@@ -89,7 +126,8 @@ export function Runner({
   const [revealed, setRevealed] = useState(false);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
-  const [audioLoading, setAudioLoading] = useState(false);
+  const [playback, setPlayback] = useState<Playback>();
+  const [triedListening, setTriedListening] = useState(false);
   const [heard, setHeard] = useState(false);
   const [mic, setMic] = useState<'opening' | 'recording' | 'finalizing' | 'idle'>('idle');
   const [recording, setRecording] = useState<Blob>();
@@ -102,8 +140,10 @@ export function Runner({
   const foregroundMs = useRef(0);
   const inFlight = useRef(false);
   const active = useRef(false);
-  const player = useRef<HTMLAudioElement>(null);
-  const speechUrl = useRef('');
+  const audioContext = useRef<AudioContext | null>(null);
+  const audioSource = useRef<AudioBufferSourceNode | null>(null);
+  const audioCache = useRef<Partial<Record<AudioKind, AudioBuffer>>>({});
+  const audioRequest = useRef(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const e = data.exercises[i];
@@ -112,6 +152,28 @@ export function Runner({
   const choice = !!e?.choices?.length;
   const lessonId = !lessonDone && data.miniLesson?.before === i ? data.miniLesson.id : undefined;
   const miniLesson: MiniLesson | undefined = lessonId ? miniLessons[lessonId] : undefined;
+  const audioLoading = playback?.status === 'loading';
+  const modelAnswer = e && pronunciationAnswer(e, grade?.example);
+  const phonetics = modelAnswer && answerPronunciation(modelAnswer, e.pronunciation || grade?.pronunciation);
+  const answerBlock = modelAnswer && (
+    <div className="speak">
+      <p className="feedback-example" lang="fa" dir="rtl">
+        {modelAnswer}
+      </p>
+      {phonetics && (
+        <p lang="fa-Latn" dir="ltr">
+          {phonetics}
+        </p>
+      )}
+      <EarButton
+        small
+        label="Hear the Persian answer"
+        status={playback?.kind === 'answer' ? playback.status : undefined}
+        disabled={audioLoading || saving}
+        play={() => play('answer', modelAnswer)}
+      />
+    </div>
+  );
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -129,7 +191,9 @@ export function Runner({
       document.removeEventListener('visibilitychange', visibility);
       clearTimeout(timer.current);
       recorder.current?.stream.getTracks().forEach((track) => track.stop());
-      if (speechUrl.current) URL.revokeObjectURL(speechUrl.current);
+      audioRequest.current++;
+      void audioContext.current?.close().catch(() => {});
+      audioContext.current = null;
       if ('speechSynthesis' in window) speechSynthesis.cancel();
     };
   }, []);
@@ -235,42 +299,59 @@ export function Runner({
     }
   }
 
-  async function play() {
-    if (!e.audio || audioLoading || !player.current) return;
-    const audio = player.current;
-    setMessage('');
-    if (!speechUrl.current && loadAudio) {
-      setAudioLoading(true);
+  async function play(kind: AudioKind, text: string) {
+    if (kind === 'prompt') setTriedListening(true);
+    const request = ++audioRequest.current;
+    audioSource.current?.stop();
+    audioSource.current = null;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const current = () => active.current && request === audioRequest.current;
+    const started = () => {
+      if (!current()) return;
+      setPlayback({ kind, status: 'playing' });
+      if (kind === 'prompt') setHeard(true);
+    };
+    const ended = () => {
+      if (current()) setPlayback(undefined);
+    };
+    const failed = () => {
+      if (current()) setPlayback({ kind, status: 'retry' });
+    };
+    setPlayback({ kind, status: 'loading' });
+    if (loadAudio) {
       try {
-        const blob = await loadAudio(e);
-        if (!active.current) return;
-        speechUrl.current = URL.createObjectURL(blob);
-        audio.src = speechUrl.current;
-      } catch (err) {
-        if (active.current && say(e.audio)) setHeard(true);
-        else if (active.current)
-          setMessage(err instanceof Error ? err.message : 'Could not load Persian audio.');
+        const context = (audioContext.current ??= new AudioContext());
+        // Resume inside the tap handler, before waiting for the cloud clip (required on iOS).
+        const ready = context.resume();
+        const decoded =
+          audioCache.current[kind] ??
+          loadAudio(e, kind === 'answer' ? grade?.attemptId : undefined).then(async (blob) =>
+            context.decodeAudioData(await blob.arrayBuffer()),
+          );
+        const [, buffer] = await Promise.all([ready, decoded]);
+        if (!current()) return;
+        audioCache.current[kind] = buffer;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        source.onended = () => {
+          if (audioSource.current === source) audioSource.current = null;
+          ended();
+        };
+        source.start();
+        audioSource.current = source;
+        started();
         return;
-      } finally {
-        setAudioLoading(false);
+      } catch {
+        if (!current()) return;
       }
     }
-    if (speechUrl.current) {
-      try {
-        audio.currentTime = 0;
-        await audio.play();
-      } catch {
-        if (audio.error) {
-          URL.revokeObjectURL(speechUrl.current);
-          speechUrl.current = '';
-          setMessage('Could not play Persian audio. Try loading it again.');
-        } else setMessage('Audio is ready. Tap Play audio again to listen.');
-      }
-    } else if (say(e.audio)) setHeard(true);
-    else
-      setMessage(
-        'No Persian system voice available. You can skip or reveal the text without a listening score.',
-      );
+    setPlayback(undefined);
+    try {
+      if (!say(text, { start: started, end: ended, error: failed })) failed();
+    } catch {
+      failed();
+    }
   }
 
   async function capture() {
@@ -337,10 +418,13 @@ export function Runner({
   }
 
   function next() {
-    player.current?.pause();
-    if (speechUrl.current) URL.revokeObjectURL(speechUrl.current);
+    audioRequest.current++;
+    audioSource.current?.stop();
+    audioSource.current = null;
+    audioCache.current = {};
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    speechUrl.current = '';
+    setPlayback(undefined);
+    setTriedListening(false);
     setI(i + 1);
     setAnswer('');
     setGrade(undefined);
@@ -457,15 +541,19 @@ export function Runner({
           </div>
         )}
         {e.audio && (
-          <div>
-            <Button secondary disabled={audioLoading || saving} onClick={play}>
-              <Volume2 /> {audioLoading ? 'Loading audio…' : 'Play audio'}
-            </Button>
-            <button className="text-button" disabled={saving || !!grade} onClick={() => setRevealed(true)}>
-              Reveal transcript
-            </button>
-            <audio ref={player} onPlaying={() => setHeard(true)} />
-            {online && <small>Listening voice may be AI-generated.</small>}
+          <div className="speak">
+            <EarButton
+              label="Tap to hear the audio"
+              status={playback?.kind === 'prompt' ? playback.status : undefined}
+              disabled={audioLoading || saving}
+              play={() => play('prompt', e.audio!)}
+            />
+            <p aria-hidden="true">Tap to hear the audio</p>
+            {triedListening && !revealed && !grade && (
+              <button className="text-button" disabled={saving} onClick={() => setRevealed(true)}>
+                Reveal transcript
+              </button>
+            )}
             {revealed && <div className="prompt-persian">{fa(e.audio)}</div>}
           </div>
         )}
@@ -507,13 +595,7 @@ export function Runner({
                       ? 'Tap to record your answer'
                       : 'Tap to record or say it aloud'}
             </p>
-            {online ? (
-              !grade && (
-                <p className="muted">
-                  Check answer sends your recording to OpenAI. Feedback checks what you said.
-                </p>
-              )
-            ) : (
+            {!online && (
               <>
                 {replay && <audio controls src={replay} />}
                 <p className="muted">Preview recording stays on this device.</p>
@@ -522,7 +604,7 @@ export function Runner({
                 </Button>
                 {revealed && !grade && (
                   <div className="feedback">
-                    <AnswerKey exercise={e} />
+                    {answerBlock || <AnswerKey exercise={e} />}
                     <div className="inline-form">
                       <Button onClick={() => submit({ self: true })} disabled={busy}>
                         I recalled it
@@ -562,17 +644,24 @@ export function Runner({
                     ? 'Well done!'
                     : 'Keep practicing'}
             </strong>
+            {answerBlock}
             {grade.transcript && (
               <>
                 <p>Heard:</p>
                 <FeedbackText text={grade.transcript} example />
               </>
             )}
-            {online && grade.feedback && <small>AI feedback</small>}
-            {grade.feedback && <FeedbackText text={grade.feedback} />}
-            {grade.example && <FeedbackText text={grade.example} example />}
-            {grade.unknown && grade.assessed !== false && <small>We’ll bring this back for review.</small>}
-            <AnswerKey exercise={e} shownExample={grade.example} />
+            {grade.feedback && (
+              <p dir="ltr" lang="en">
+                {practiceFeedback(grade.feedback, grade.correct)}
+              </p>
+            )}
+            {!answerBlock && (
+              <>
+                {grade.example && <FeedbackText text={grade.example} example />}
+                <AnswerKey exercise={e} shownExample={grade.example} />
+              </>
+            )}
             {!grade.correct && !grade.unknown && e.kind === 'type' && !online && (
               <small>Preview checks known answers only.</small>
             )}
@@ -580,7 +669,7 @@ export function Runner({
         )}
         <div className="runner-actions">
           {grade ? (
-            <Button disabled={audioLoading} onClick={next}>
+            <Button onClick={next}>
               Continue <ArrowRight />
             </Button>
           ) : (

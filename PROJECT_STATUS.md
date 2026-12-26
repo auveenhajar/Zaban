@@ -5,6 +5,12 @@ Start with [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current snapsh
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Practice pronunciation and feedback (2026-12-26)
+
+- Persian production answers show the model spelling, English-letter pronunciation when available, and an animated ear button. The listening prompt uses the same ear control and offers its transcript only after a tap. Playback activity stays in the button, and revealing transcripts still prevents a listening score.
+- Feedback keeps complete sentences together, validates quotation punctuation and falls back to standard copy for malformed text. Removed the feedback label, review reminder and recording sentence from the runner. Answer audio uses the existing practice gate and budget; Edge only accepts the last saved attempt in the current session for answer pronunciation.
+- Chromium and WebKit with a mocked cloud API exercised ear playback with WAV decoding, transcript gating, cached replay and feedback formatting. No paid verification calls were made.
+
 ## Development handoff
 
 - `AGENTS.md` now defines the session workflow; `DEVELOPMENT_STATUS.md` summarizes shipped features, outstanding work, and recent changes. Baseline checks passed: 55 unit/PGlite tests, five Chromium preview tests, preview and cloud builds, and both Edge typechecks. The cloud build still emits a chunk-size warning. No deployment or paid verification was performed for the handoff.

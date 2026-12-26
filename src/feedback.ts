@@ -3,6 +3,26 @@ import { englishQuotePunctuation } from './content';
 const persianScript = /\p{Script=Arabic}/u;
 const latinScript = /\p{Script=Latin}/u;
 
+export function practiceFeedback(text: string, correct: boolean) {
+  const tip = englishQuotePunctuation(
+    text
+      .trim()
+      .replace(/^AI feedback:\s*/i, '')
+      .replace(/\s+/g, ' '),
+  );
+  // Apostrophes inside words are not quotation marks. Never split or strip quoted spans.
+  const quotes = tip.replace(/(?<=\p{L})['’](?=\p{L})/gu, '').match(/["'“”‘’]/g) ?? [];
+  const pairs: Record<string, string> = { '"': '"', "'": "'", '“': '”', '‘': '’' };
+  const open: string[] = [];
+  for (const quote of quotes) {
+    if (open.at(-1) === quote) open.pop();
+    else if (pairs[quote]) open.push(pairs[quote]);
+    else open.push('unmatched closing quote');
+  }
+  if (!open.length && latinScript.test(tip) && /[.!?]["'”’]?$/.test(tip)) return tip;
+  return correct ? 'Your answer fits the prompt.' : 'Compare your answer with the expected response.';
+}
+
 export function feedbackLines(text: string) {
   return text.split(/\r?\n/).flatMap((line) => {
     const value = line.trim();

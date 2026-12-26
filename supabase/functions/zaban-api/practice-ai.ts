@@ -4,6 +4,8 @@ import { exercisePrompt, type Exercise } from '../_shared/content.ts';
 import { strictWrittenRecall, type PracticeEvaluation } from '../_shared/session.ts';
 import { matches } from '../_shared/engine.ts';
 import { recordingByteLimit, recordingDuration } from '../_shared/practice-audio.ts';
+import { practiceFeedback } from '../_shared/feedback.ts';
+import { parsePronunciation, pronunciationAnswer } from '../_shared/pronunciation.ts';
 
 export async function recordingFile(value: FormDataEntryValue | null) {
   if (!(value instanceof File) || value.type !== 'audio/wav' || value.size > recordingByteLimit) return null;
@@ -48,7 +50,8 @@ export function gradePrompt(e: Exercise, response: string) {
       'For meaning tasks, accept minor typos that do not change the meaning; explain them. Reject changed meaning, missing required details, wrong target register, and unrelated answers.',
       'If exact_match is a boolean, use it as the verdict: this is a letter, spelling, or dictation drill. Explain any mismatch and give the expected form; do not accept paraphrases. If exact_match is null, assess the language independently and accept natural responses.',
       'For speaking, judge only the transcribed words; never claim to have heard or measured pronunciation. For open prompts, accept natural relevant responses that meet the task.',
-      'If the transcript is not intelligible or too ambiguous to judge, return unclear. Give one short tip in American English only, without quoting any Persian words in the tip. Put any Persian correction or alternative in the separate example field in Persian only. Put periods and commas inside English closing quotation marks.',
+      'If the transcript is not intelligible or too ambiguous to judge, return unclear. Write one short, complete, grammatically correct American English sentence for feedback. Do not quote or insert Persian words in that sentence; refer to the expected spelling, register, or example instead. Use complete punctuation, with periods and commas inside any English closing quotation marks.',
+      'Put a Persian correction or alternative only in example, using Persian script. For pronunciation, give the sound of pronunciation_target in English letters, including omitted short vowels (aa as in maadar, oo as in doost). If pronunciation_target is absent for speaking, use the Persian example instead. Otherwise leave pronunciation empty. Never give the English translation as pronunciation.',
     ].join(' '),
     user: JSON.stringify({
       task: exercisePrompt(e),
@@ -57,6 +60,7 @@ export function gradePrompt(e: Exercise, response: string) {
       format: e.kind,
       register: e.register || 'either',
       references: e.answers,
+      pronunciation_target: pronunciationAnswer(e),
       explanation: e.explanation,
       exact_match: exactMatch,
       response,
@@ -67,8 +71,9 @@ export function gradePrompt(e: Exercise, response: string) {
         verdict: { type: 'string', enum: ['correct', 'incorrect', 'unclear'] },
         feedback: { type: 'string' },
         example: { type: 'string' },
+        pronunciation: { type: 'string' },
       },
-      required: ['verdict', 'feedback', 'example'],
+      required: ['verdict', 'feedback', 'example', 'pronunciation'],
       additionalProperties: false,
     },
   };
@@ -76,7 +81,7 @@ export function gradePrompt(e: Exercise, response: string) {
 
 export function parseEvaluation(value: unknown, transcript?: string): PracticeEvaluation | null {
   if (!value || typeof value !== 'object') return null;
-  const { verdict, feedback, example } = value as Record<string, unknown>;
+  const { verdict, feedback, example, pronunciation } = value as Record<string, unknown>;
   if (
     (verdict !== 'correct' && verdict !== 'incorrect' && verdict !== 'unclear') ||
     typeof feedback !== 'string' ||
@@ -87,7 +92,14 @@ export function parseEvaluation(value: unknown, transcript?: string): PracticeEv
   )
     return null;
   if (verdict === 'unclear' && transcript !== undefined) return null;
-  return { correct: verdict === 'correct', feedback: feedback.trim(), example: example.trim(), transcript };
+  const correct = verdict === 'correct';
+  return {
+    correct,
+    feedback: practiceFeedback(feedback, correct),
+    example: example.trim(),
+    pronunciation: parsePronunciation(pronunciation),
+    transcript,
+  };
 }
 
 type Speech = {

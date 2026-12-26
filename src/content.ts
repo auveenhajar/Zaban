@@ -10,6 +10,7 @@ export type Exercise = {
   choices?: string[];
   answers: string[];
   explanation: string;
+  pronunciation?: string;
   audio?: string;
   register?: 'standard' | 'colloquial' | 'either';
   level?: number;

@@ -39,7 +39,7 @@ export type State = {
   freezes: number;
   xp: number;
   gems: number;
-  words: { fa: string; en: string }[];
+  words: { fa: string; en: string; pronunciation?: string }[];
   prefs: Prefs;
   placement: Partial<Record<Modality, number>>;
   selfReported?: Partial<Record<Modality, number>>;

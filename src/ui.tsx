@@ -46,7 +46,7 @@ export const fa = (s: string) => (
     {s}
   </span>
 );
-export function say(text: string) {
+export function say(text: string, events?: { start: () => void; end: () => void; error: () => void }) {
   if (!('speechSynthesis' in window)) return false;
   const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('fa'));
   if (!voice) return false;
@@ -54,6 +54,11 @@ export function say(text: string) {
   u.lang = 'fa-IR';
   u.voice = voice;
   u.rate = 0.85;
+  if (events) {
+    u.onstart = events.start;
+    u.onend = events.end;
+    u.onerror = events.error;
+  }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
   return true;

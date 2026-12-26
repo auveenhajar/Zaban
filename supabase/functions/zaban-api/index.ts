@@ -5,6 +5,7 @@ import { readingForDay, readingLevels, type DailyReadings, type Exercise } from 
 import {
   answerExercise,
   currentExercise,
+  answeredExercise,
   mutateSession,
   needsLanguageGrade,
   SessionError,
@@ -12,6 +13,7 @@ import {
   type PracticeEvaluation,
   type SessionCommand,
 } from '../_shared/session.ts';
+import { pronunciationAnswer } from '../_shared/pronunciation.ts';
 import { gradePrompt, parseEvaluation, recordingFile, synthesize, transcribe } from './practice-ai.ts';
 import { recordingByteLimit } from '../_shared/practice-audio.ts';
 import {
@@ -85,7 +87,7 @@ async function recordPracticeCost(
 function practiceGradePrompt(exercise: Exercise, response: string) {
   const prompt = gradePrompt(exercise, response);
   if (new TextEncoder().encode(JSON.stringify(prompt)).length > gradePromptByteLimit)
-    throw new PracticeError('This answer is too long for AI feedback. Try a shorter answer.');
+    throw new PracticeError('This answer is too long to check. Try a shorter answer.');
   return prompt;
 }
 
@@ -217,12 +219,12 @@ async function evaluate(
     const grade = parseEvaluation(raw, transcript);
     if (grade) return exactMatch === null || exactMatch === grade.correct ? grade : undefined;
   } catch {
-    throw new PracticeError('AI feedback could not load. Try again or skip without a score.');
+    throw new PracticeError('Feedback could not load. Try again or skip without a score.');
   }
   throw new PracticeError(
     transcript
       ? 'The recording could not be graded confidently. Please try recording again.'
-      : 'AI feedback could not load. Try again or skip without a score.',
+      : 'Feedback could not load. Try again or skip without a score.',
   );
 }
 Deno.serve(async (req) => {
@@ -334,12 +336,15 @@ Deno.serve(async (req) => {
       let evaluation: PracticeEvaluation | undefined;
       try {
         if (action === 'audio') {
-          const exercise = currentExercise(state, body.session_id, body.exercise_id);
-          if (!exercise.audio || exercise.audio.length > 240)
-            return json({ error: 'No audio for this exercise' }, 400);
+          const answered =
+            body.attempt_id === undefined
+              ? undefined
+              : answeredExercise(state, body.session_id, body.exercise_id, body.attempt_id);
+          const exercise = answered?.exercise ?? currentExercise(state, body.session_id, body.exercise_id);
+          const text = answered ? pronunciationAnswer(exercise, answered.result.example) : exercise.audio;
+          if (!text || text.length > 240) return json({ error: 'No audio for this exercise' }, 400);
           if (!practiceKey || speechModel !== practiceModels.audio)
             return json({ error: 'AI listening audio is unavailable.' }, 503);
-          const text = exercise.audio;
           const cacheKey = JSON.stringify([exercise.register, text]);
           let pending = speechCache.get(cacheKey);
           if (!pending) {
@@ -379,7 +384,7 @@ Deno.serve(async (req) => {
               practiceText !== practiceModels.grade ||
               (speaking && transcriptionModel !== practiceModels.transcription)
             )
-              throw new PracticeError('AI feedback is unavailable. You can skip without a score.');
+              throw new PracticeError('Feedback is unavailable. You can skip without a score.');
             if (speaking) {
               const file = await recordingFile(form?.get('recording') ?? null);
               if (!file || command.revealed)
@@ -609,9 +614,20 @@ Deno.serve(async (req) => {
         );
         const parsed = parseWordLookup(raw);
         if (!parsed) throw new Error('unusable response');
-        const merged = state.words.some((w) => w.fa === parsed.fa)
-          ? state
-          : { ...state, words: [...state.words, { fa: parsed.fa, en: parsed.en }] };
+        const existing = state.words.find((word) => word.fa === parsed.fa);
+        const merged = existing
+          ? parsed.pronunciation && !existing.pronunciation
+            ? {
+                ...state,
+                words: state.words.map((word) =>
+                  word === existing ? { ...word, pronunciation: parsed.pronunciation } : word,
+                ),
+              }
+            : state
+          : {
+              ...state,
+              words: [...state.words, { fa: parsed.fa, en: parsed.en, pronunciation: parsed.pronunciation }],
+            };
         if (merged === state)
           return json({
             profile: clientProfile,

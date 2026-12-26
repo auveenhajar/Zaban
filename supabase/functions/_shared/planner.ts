@@ -10,6 +10,7 @@ export type Result = {
   attemptId?: string;
   feedback?: string;
   example?: string;
+  pronunciation?: string;
   transcript?: string;
   unknown?: boolean;
 };
@@ -36,7 +37,7 @@ const rank = (e: Exercise) => e.level ?? info.get(e.id)?.level ?? 1;
 const oralSkill = (skill: Modality) => skill === 'speaking' || skill === 'listening';
 const oral = (e: Exercise) => oralSkill(e.skill);
 const byId = (id: string) => all().find((e) => e.id === id);
-export function savedWordExercise(w: { fa: string; en: string }): Exercise {
+export function savedWordExercise(w: State['words'][number]): Exercise {
   return {
     id: 'saved:' + w.fa,
     kind: 'type',
@@ -45,6 +46,7 @@ export function savedWordExercise(w: { fa: string; en: string }): Exercise {
     prompt: 'Recall this word in Persian: ' + w.en,
     answers: [w.fa],
     explanation: w.fa + ' — ' + w.en,
+    pronunciation: w.pronunciation,
   };
 }
 export function placementPlan(): PlannedPractice {

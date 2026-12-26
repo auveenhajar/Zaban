@@ -12,9 +12,11 @@ for (const name of [
   'generate',
   'practice-audio',
   'mini-lessons',
+  'feedback',
+  'pronunciation',
 ]) {
   let source = readFileSync(new URL('src/' + name + '.ts', root), 'utf8')
     .replace(/from 'ts-fsrs'/g, "from 'npm:ts-fsrs@" + fsrsVersion + "'")
-    .replace(/from '\.\/(engine|content|planner|session|mini-lessons)'/g, "from './$1.ts'");
+    .replace(/from '\.\/(engine|content|planner|session|mini-lessons|pronunciation)'/g, "from './$1.ts'");
   writeFileSync(new URL(name + '.ts', dst), source);
 }

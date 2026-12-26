@@ -44,6 +44,7 @@ export type PracticeEvaluation = {
   correct: boolean;
   feedback: string;
   example?: string;
+  pronunciation?: string;
   transcript?: string;
 };
 export function currentExercise(s: State, sessionId: unknown, exerciseId: unknown): Exercise {
@@ -53,6 +54,21 @@ export function currentExercise(s: State, sessionId: unknown, exerciseId: unknow
   const e = p.exercises[p.cursor || 0];
   if (!e || e.id !== exerciseId) throw new SessionError('Exercise out of sequence.');
   return e;
+}
+export function answeredExercise(s: State, sessionId: unknown, exerciseId: unknown, attemptId: unknown) {
+  const p = s.pendingSession;
+  if (!p || p.sessionId !== sessionId || !uuid(sessionId) || !uuid(attemptId))
+    throw new SessionError('Session unavailable; refresh your practice.');
+  const exercise = p.exercises[(p.cursor ?? 0) - 1];
+  const result = p.results?.at(-1);
+  if (
+    !exercise ||
+    exercise.id !== exerciseId ||
+    result?.exerciseId !== exercise.id ||
+    result.attemptId !== attemptId
+  )
+    throw new SessionError('Exercise out of sequence.');
+  return { exercise, result };
 }
 export function answerExercise(s: State, c: AnswerCommand) {
   const p = s.pendingSession;
