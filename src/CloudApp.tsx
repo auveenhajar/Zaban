@@ -67,11 +67,83 @@ import {
   type PlannedPractice,
   type Result,
 } from './planner';
-import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
+import { initialAuthLink, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
 import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled, formatTime12 } from './ui';
+
+const forgotPasswordHash = '#forgot-password';
+const forgotPasswordLink = (
+  <a className="account-link" href={forgotPasswordHash}>
+    Forgot Password?
+  </a>
+);
+
+function PasswordResetRequest({ signedIn, onBack }: { signedIn: boolean; onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  async function sendResetLink() {
+    setSending(true);
+    setMessage('');
+    setError('');
+    try {
+      const redirectTo = new URL(import.meta.env.BASE_URL, window.location.href).href;
+      const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+      if (error) throw error;
+      setMessage('If that email belongs to a Zaban account, you’ll receive a link to reset your password.');
+    } catch {
+      setError('We couldn’t send a reset link right now. Please try again in a minute.');
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <div className="setup">
+      <div className="brand">
+        <div className="logo">Z</div>
+        <div>
+          Zaban <small lang="fa">زبان</small>
+        </div>
+      </div>
+      <div className="setup-main">
+        <h1>Reset Your Password</h1>
+        <p>Enter the email address you use for Zaban.</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!sending) void sendResetLink();
+          }}
+        >
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <button className="primary" disabled={sending}>
+            {sending ? 'Sending…' : 'Send Reset Link'}
+          </button>
+        </form>
+        {message && <p role="status">{message}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <a className="account-link" href="#" onClick={onBack}>
+          {signedIn ? 'Back to Profile' : 'Back to Sign In'}
+        </a>
+      </div>
+    </div>
+  );
+}
 
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -120,16 +192,22 @@ export function CloudApp() {
     [removing, setRemoving] = useState(''),
     [pushSubscribed, setPushSubscribed] = useState<boolean | null>(null),
     [reminderOpen, setReminderOpen] = useState(false),
-    [timeDraft, setTimeDraft] = useState('');
+    [timeDraft, setTimeDraft] = useState(''),
+    [nameDraft, setNameDraft] = useState(''),
+    [forgotPassword, setForgotPassword] = useState(() => location.hash === forgotPasswordHash),
+    [invalidAuthLink, setInvalidAuthLink] = useState(false);
   const userId = useRef<string | null>(null);
-  const [passwordSetup, setPasswordSetup] = useState(
-    () =>
-      /type=(invite|recovery)(&|$)/.test(location.hash) ||
-      /type=(invite|recovery)(&|$)/.test(location.search),
-  );
+  const [passwordSetup, setPasswordSetup] = useState<'invite' | 'recovery' | null>(null);
   useEffect(() => {
     if ('serviceWorker' in navigator && import.meta.env.PROD)
       navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }, []);
+  useEffect(() => {
+    function syncPasswordPage() {
+      setForgotPassword(location.hash === forgotPasswordHash);
+    }
+    window.addEventListener('hashchange', syncPasswordPage);
+    return () => window.removeEventListener('hashchange', syncPasswordPage);
   }, []);
   useEffect(() => {
     if (!supabase) {
@@ -137,19 +215,27 @@ export function CloudApp() {
       return;
     }
     let cancelled = false;
-    const sub = supabase.auth.onAuthStateChange((event, session) => {
+    const client = supabase;
+    const sub = client.auth.onAuthStateChange((event, session) => {
       if (!cancelled) {
-        if (event === 'PASSWORD_RECOVERY') setPasswordSetup(true);
+        if (event === 'PASSWORD_RECOVERY') setPasswordSetup('recovery');
         setAuth(session);
-        setReady(true);
       }
     });
-    supabase.auth.getSession().then(({ data }) => {
+    void (async () => {
+      const { error: linkError } = await client.auth.initialize();
+      const { data } = await client.auth.getSession();
       if (!cancelled) {
         setAuth(data.session);
+        const { type, hasToken, failed } = initialAuthLink;
+        if (failed || (type && (!hasToken || !data.session || linkError))) {
+          setInvalidAuthLink(true);
+        } else if (type === 'invite' || type === 'recovery') {
+          setPasswordSetup(type);
+        }
         setReady(true);
       }
-    });
+    })();
     return () => {
       cancelled = true;
       sub.data.subscription.unsubscribe();
@@ -255,7 +341,8 @@ export function CloudApp() {
     setRunner(null);
     setError('');
     setPassword('');
-    setPasswordSetup(false);
+    setNewPassword('');
+    setPasswordSetup(null);
   }
   async function signIn() {
     if (!supabase) return;
@@ -284,6 +371,9 @@ export function CloudApp() {
     if (!cloud) return;
     setTimeDraft(isReminderTime(cloud.state.prefs.time) ? cloud.state.prefs.time : '');
   }, [cloud?.profile.id]);
+  useEffect(() => {
+    setNameDraft(cloud?.state.prefs.faName || '');
+  }, [cloud?.profile.id, cloud?.state.prefs.faName]);
   // Detect whether this device already has a push subscription.
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -389,6 +479,25 @@ export function CloudApp() {
         <h1>Opening Zaban…</h1>
       </div>
     );
+  if (forgotPassword)
+    return (
+      <PasswordResetRequest
+        signedIn={!!auth}
+        onBack={() => {
+          setInvalidAuthLink(false);
+          setSetup(true);
+          if (auth) setTab('Profile');
+        }}
+      />
+    );
+  if (invalidAuthLink)
+    return (
+      <div className="setup">
+        <h1>This link is no longer valid.</h1>
+        <p>Request a new password reset link to continue.</p>
+        {forgotPasswordLink}
+      </div>
+    );
   if (auth && passwordSetup)
     return (
       <div className="setup">
@@ -399,8 +508,12 @@ export function CloudApp() {
           </div>
         </div>
         <div className="setup-main">
-          <h1>Choose your password.</h1>
-          <p>Set a password before installing Zaban or signing in on another device.</p>
+          <h1>{passwordSetup === 'recovery' ? 'Choose a New Password' : 'Choose your password.'}</h1>
+          <p>
+            {passwordSetup === 'recovery'
+              ? 'Enter a new password for your Zaban account.'
+              : 'Set a password before installing Zaban or signing in on another device.'}
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -412,7 +525,8 @@ export function CloudApp() {
                   if (e) setError(e.message);
                   else {
                     setNewPassword('');
-                    setPasswordSetup(false);
+                    if (passwordSetup === 'recovery') setSetup(true);
+                    setPasswordSetup(null);
                   }
                 })
                 .finally(() => setBusy(false));
@@ -439,7 +553,7 @@ export function CloudApp() {
             </p>
           )}
           <Button secondary onClick={signOut}>
-            Sign out
+            Sign Out
           </Button>
         </div>
       </div>
@@ -487,6 +601,7 @@ export function CloudApp() {
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+          {forgotPasswordLink}
           {error && <p className="error">{error}</p>}
         </div>
       </div>
@@ -502,7 +617,7 @@ export function CloudApp() {
               Retry
             </Button>
             <Button secondary onClick={signOut}>
-              Sign out
+              Sign Out
             </Button>
           </>
         )}
@@ -592,7 +707,7 @@ export function CloudApp() {
             </div>
           </div>
           <button className="signout-button" onClick={signOut}>
-            <LogOut size={18} /> Sign out
+            <LogOut size={18} /> Sign Out
           </button>
         </div>
       </aside>
@@ -836,25 +951,27 @@ export function CloudApp() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const faName = String(new FormData(e.currentTarget).get('faName') ?? '').trim();
-                  if (faName !== (s.prefs.faName || ''))
-                    void saveProfilePreference({ action: 'name', faName });
+                  if (!busy && nameDraft.trim() !== (s.prefs.faName || ''))
+                    void saveProfilePreference({ action: 'name', faName: nameDraft.trim() });
                 }}
               >
                 <label>
                   Your name in Persian
                   <input
-                    name="faName"
                     lang="fa"
                     dir="rtl"
                     maxLength={40}
-                    defaultValue={s.prefs.faName || ''}
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
                     placeholder="آوین"
                     disabled={busy}
                   />
                 </label>
-                <button className="secondary" disabled={busy}>
-                  Save name
+                <button
+                  className="primary save-persian-name"
+                  disabled={busy || nameDraft.trim() === (s.prefs.faName || '')}
+                >
+                  Save Name
                 </button>
               </form>
             </ProfileSection>
@@ -944,35 +1061,37 @@ export function CloudApp() {
                 )}
               </div>
             </ProfileSection>
-            <form
-              className="panel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void supabase!.auth.updateUser({ password: newPassword }).then(({ error: e }) => {
-                  if (e) setError(e.message);
-                  else {
-                    setNewPassword('');
-                    setError('Password updated.');
-                  }
-                });
-              }}
-            >
-              <label>
-                Set or change password
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={10}
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-              </label>
-              <button className="secondary">Save password</button>
-            </form>
-            <Button secondary onClick={signOut}>
-              Sign out
-            </Button>
+            <ProfileSection title="Account Settings">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void supabase!.auth.updateUser({ password: newPassword }).then(({ error: e }) => {
+                    if (e) setError(e.message);
+                    else {
+                      setNewPassword('');
+                      setError('Password updated.');
+                    }
+                  });
+                }}
+              >
+                <label>
+                  Set or change password
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={10}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </label>
+                <button className="secondary">Save password</button>
+              </form>
+              {forgotPasswordLink}
+            </ProfileSection>
+            <button className="signout-button profile-signout" onClick={signOut}>
+              <LogOut size={18} /> Sign Out
+            </button>
           </>
         )}
         {tab === 'Admin' && profile.role === 'admin' && (

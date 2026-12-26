@@ -3,6 +3,18 @@ import type { State } from './engine';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const cloudEnabled = import.meta.env.VITE_ZABAN_MODE === 'cloud';
+
+// Supabase clears a successful callback fragment before React may render.
+export const initialAuthLink = (() => {
+  const callback = new URLSearchParams(location.search);
+  for (const [name, value] of new URLSearchParams(location.hash.slice(1))) callback.set(name, value);
+  return {
+    type: callback.get('type'),
+    hasToken: callback.has('access_token') || callback.has('code'),
+    failed: callback.has('error') || callback.has('error_code'),
+  };
+})();
+
 export const supabase =
   cloudEnabled && url && key
     ? createClient(url, key, {

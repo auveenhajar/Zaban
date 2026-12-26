@@ -275,7 +275,7 @@ export function App() {
             </div>
           </div>
           <button className="signout-button" onClick={logout}>
-            <LogOut size={18} /> Sign out
+            <LogOut size={18} /> Sign Out
           </button>
         </div>
       </aside>
@@ -762,7 +762,7 @@ export function App() {
                 </p>
               </div>
               <Button secondary onClick={logout}>
-                <LogOut /> Sign out
+                <LogOut /> Sign Out
               </Button>
             </div>
             <div className="panel">

@@ -25,7 +25,7 @@ test('install walkthrough, lesson, persisted progress and account isolation', as
   await page.getByRole('button', { name: 'Close lesson' }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).first().click();
   await expect(page.getByText(/20 XP/)).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).first().click();
   await page.getByRole('button', { name: /Test learner Learner preview/ }).click();
   await page.getByRole('button', { name: 'Profile', exact: true }).first().click();
   await expect(page.getByText(/0 XP/)).toBeVisible();
@@ -38,11 +38,11 @@ test('admin local invite and redeem once', async ({ page }) => {
   await page.getByPlaceholder('Learner name').fill('Synthetic cousin');
   await page.getByRole('button', { name: 'Create invitation' }).click();
   const code = await page.locator('.notice .wrap').innerText();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).first().click();
   await page.getByPlaceholder('Paste code').fill(code);
   await page.getByRole('button', { name: 'Redeem invitation' }).click();
   await expect(page.getByText('سلام، Synthetic cousin!')).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).first().click();
   await page.getByPlaceholder('Paste code').fill(code);
   await page.getByRole('button', { name: 'Redeem invitation' }).click();
   await expect(page.getByText('Invalid, suspended or already used invitation.')).toBeVisible();

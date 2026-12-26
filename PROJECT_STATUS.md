@@ -5,6 +5,17 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Account recovery and mobile layout (2026-12-26)
+
+- **Forgot Password?** on cloud Sign In and under **Account Settings** opens an email form and uses
+  hosted Supabase Auth recovery. Recovery links return to the app's new-password screen. The exact
+  production redirect was confirmed in hosted Auth; no Supabase config change was needed.
+- Profile **Sign Out** and the final reader card can scroll fully above the safe-area-aware bottom
+  navigation. An expanded reader uses one background. **Save Name** stays disabled until the
+  trimmed Persian name differs from the saved value.
+- Mobile WebKit verified both reset entry points, valid and expired links, and the password update
+  with mocked Auth, plus 320px/390px layout and name-save behavior. Live email delivery was not tested.
+
 ## Reader and Profile update (2026-12-26)
 
 - Cloud reader levels use a single card and the placement wordmark uses normal Persian letter spacing.

@@ -771,6 +771,18 @@ form:not(.inline-form) {
   padding: 0 16px 16px;
   gap: 12px;
 }
+.account-link {
+  justify-self: start;
+  color: var(--green);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.save-persian-name:disabled {
+  background: #e3e6dd;
+  color: #59665b;
+  opacity: 1;
+}
 .profile-section select {
   width: 100%;
   min-height: 45px;
@@ -1098,6 +1110,10 @@ form:not(.inline-form) {
   font-family: Tahoma, Arial, sans-serif;
 }
 @media (max-width: 780px) {
+  :root {
+    --bottom-nav-height: calc(62px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(var(--bottom-nav-height) + 18px);
+  }
   .app {
     display: block;
   }
@@ -1105,7 +1121,7 @@ form:not(.inline-form) {
     display: none;
   }
   main {
-    padding: 0 18px 90px;
+    padding: 0 18px calc(var(--bottom-nav-height) + 18px);
   }
   header {
     height: 64px;
@@ -1145,6 +1161,7 @@ form:not(.inline-form) {
     justify-content: space-around;
     background: white;
     border-top: 1px solid var(--line);
+    min-height: var(--bottom-nav-height);
     padding: 9px 2px calc(10px + env(safe-area-inset-bottom));
   }
   .bottom-nav button {
@@ -1283,6 +1300,9 @@ form:not(.inline-form) {
 }
 .signout-button:hover {
   background: #f0f3ec;
+}
+.profile-signout {
+  margin-top: 16px;
 }
 .greeting-text {
   flex: 1;
@@ -1500,8 +1520,13 @@ body::before {
   border-radius: 0;
   background: transparent;
 }
-.reader-head:hover {
-  background: #f0f3ec;
+@media (hover: hover) {
+  .reader-item:not(.open) > .reader-head:hover {
+    background: #f0f3ec;
+  }
+}
+.reader-head:active:not(:disabled) {
+  transform: none;
 }
 .reader-head:focus-visible {
   outline-offset: -4px;
