@@ -10,6 +10,7 @@ export type Result = {
   feedback?: string;
   example?: string;
   transcript?: string;
+  unknown?: boolean;
 };
 export type PlannedPractice = {
   id: string;

@@ -5,6 +5,12 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Unknown answers and AI feedback coverage (2026-12-26)
+
+- **I don't know** reveals examples without a paid call and records a missed recall when the question was assessable. Skip remains unscored. Every submitted free-text or recorded answer in cloud practice can receive AI feedback; script, spelling, and dictation keep exact-form scoring. The hosted ledger already showed four metered grades before this expansion; the older wording in the screenshot is absent from the updated bundle.
+- App-shell navigations now bypass the browser HTTP cache when online and refresh the offline fallback. Production checks for updates when brought back to the foreground. An already-running legacy installation needs to be reopened to load the new code.
+- 49 unit/SQL tests, 4 preview browser tests, both builds and Edge typechecks passed. Mobile WebKit and Chromium also passed mocked listening, recording, feedback, "I don't know," and stale-cache/offline fallback checks. No new paid verification calls were made for this update.
+
 ## Practice AI budget reconciliation (2026-12-26)
 
 - Practice now holds $0.002 for AI feedback, $0.0012 for transcription, and $0.012 for new listening synthesis. Speaking holds the first two in a single budget transaction. Metered provider output releases the unused portion, using microdollar precision; uncertain provider attempts retain their hold. The owner report separates metered costs from remaining holds.

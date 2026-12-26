@@ -104,10 +104,6 @@ export function App() {
       return () => clearTimeout(t);
     }
   }, [toast]);
-  useEffect(() => {
-    if ('serviceWorker' in navigator && import.meta.env.PROD)
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }, []);
   function login(a: Account) {
     setS(loadState(a.id));
     setAccount(a);

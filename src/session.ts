@@ -10,6 +10,7 @@ export type SessionCommand =
       attempt_id: string;
       response: string;
       skip?: boolean;
+      unknown?: boolean;
       revealed?: boolean;
       played?: boolean;
       self_correct?: boolean;
@@ -59,14 +60,16 @@ export function answerExercise(s: State, c: AnswerCommand) {
   if (typeof c.response !== 'string' || c.response.length > 2000) throw new SessionError('Invalid response');
   return currentExercise(s, c.session_id, c.exercise_id);
 }
-export const needsLanguageGrade = (e: Exercise, response: string) =>
-  e.kind === 'type' &&
+export const needsLanguageGrade = (e: Exercise, c: AnswerCommand) =>
+  !c.skip &&
+  c.unknown !== true &&
+  !c.revealed &&
+  (!e.audio || c.played === true) &&
   !e.choices?.length &&
-  !e.audio &&
-  e.skill !== 'script' &&
-  e.skill !== 'spelling' &&
-  !!response.trim() &&
-  !matches(e, response);
+  (e.kind === 'speak' || !!c.response.trim());
+
+export const strictWrittenRecall = (e: Exercise) =>
+  e.kind !== 'speak' && !e.choices?.length && (e.skill === 'script' || e.skill === 'spelling' || !!e.audio);
 
 export function mutateSession(
   s: State,
@@ -86,13 +89,20 @@ export function mutateSession(
     case 'answer': {
       const e = answerExercise(s, c);
       if (!e) return s;
-      const self = !evaluation && !c.skip && e.kind === 'speak' && typeof c.self_correct === 'boolean';
-      if (!c.skip && e.kind === 'speak' && !self && !evaluation)
+      const unknown = c.unknown === true && !c.skip;
+      const self =
+        !evaluation && !c.skip && !unknown && e.kind === 'speak' && typeof c.self_correct === 'boolean';
+      if (!c.skip && !unknown && e.kind === 'speak' && !self && !evaluation)
         throw new SessionError('Submit a recording for speaking feedback.');
       const assessed = !c.skip && (!e.audio || c.played === true) && (!c.revealed || self);
-      const correct = c.skip
-        ? false
-        : (evaluation?.correct ?? (self ? c.self_correct === true : matches(e, c.response)));
+      const correct =
+        c.skip || unknown
+          ? false
+          : self
+            ? c.self_correct === true
+            : strictWrittenRecall(e)
+              ? matches(e, c.response)
+              : (evaluation?.correct ?? matches(e, c.response));
       const result: Result = {
         ...evaluation,
         skill: e.skill,
@@ -101,10 +111,19 @@ export function mutateSession(
         correct,
         assessed,
         selfRated: self,
+        ...(unknown ? { unknown } : {}),
       };
       const elapsed = typeof c.elapsed_ms === 'number' && Number.isFinite(c.elapsed_ms) ? c.elapsed_ms : 0;
       const n = assessed
-        ? record(s, e, evaluation?.transcript ?? c.response, correct, !!c.revealed || self, c.attempt_id, now)
+        ? record(
+            s,
+            e,
+            unknown ? '' : (evaluation?.transcript ?? c.response),
+            correct,
+            !!c.revealed || self,
+            c.attempt_id,
+            now,
+          )
         : s;
       return { ...n, pendingSession: advancePlan(s.pendingSession!, result, elapsed) };
     }

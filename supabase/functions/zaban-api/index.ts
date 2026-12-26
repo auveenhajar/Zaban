@@ -199,7 +199,7 @@ async function callOpenAiJson(
   }
 }
 async function evaluate(
-  { system, user, schema }: ReturnType<typeof gradePrompt>,
+  { system, user, schema, exactMatch }: ReturnType<typeof gradePrompt>,
   reservation: string,
   transcript?: string,
 ) {
@@ -215,7 +215,7 @@ async function evaluate(
       true,
     );
     const grade = parseEvaluation(raw, transcript);
-    if (grade) return grade;
+    if (grade) return exactMatch === null || exactMatch === grade.correct ? grade : undefined;
   } catch {
     throw new PracticeError('AI feedback could not load. Try again or skip without a score.');
   }
@@ -367,12 +367,10 @@ Deno.serve(async (req) => {
         if (action === 'answer') {
           const command = body as AnswerCommand;
           const exercise = answerExercise(state, command);
-          const speaking = exercise?.kind === 'speak' && !command.skip;
-          if (
-            exercise &&
-            (speaking ||
-              (!command.skip && !command.revealed && needsLanguageGrade(exercise, command.response)))
-          ) {
+          const speaking = exercise?.kind === 'speak' && !command.skip && command.unknown !== true;
+          if (speaking && command.revealed)
+            return json({ error: 'Record a new answer before checking.' }, 400);
+          if (exercise && needsLanguageGrade(exercise, command)) {
             if (
               !practiceKey ||
               practiceText !== practiceModels.grade ||

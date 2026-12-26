@@ -58,7 +58,7 @@ describe('server adaptive session contract', () => {
   it('prevents a browser from sending a state replacement or changing role', () => {
     expect(() => mutateSession(fresh(), { action: 'set_state', role: 'admin' } as never, now)).toThrow();
   });
-  it('uses a trusted semantic verdict for free responses and keeps choices, spelling and exact matches deterministic', () => {
+  it('routes all submitted free responses to feedback but preserves exact scoring for spelling and dictation', () => {
     const exercises = lessons.flatMap((l) => l.exercises);
     const writing = exercises.find((e) => e.skill === 'writing' && e.kind === 'type')!;
     const s = mutateSession(fresh(), { action: 'start', session_id: session }, now);
@@ -71,10 +71,23 @@ describe('server adaptive session contract', () => {
       response: 'سلام چطوری',
       correct: true,
     };
-    expect(needsLanguageGrade(writing, c.response)).toBe(true);
-    expect(needsLanguageGrade(writing, writing.answers[0])).toBe(false);
-    for (const e of exercises.filter((e) => e.choices?.length || e.audio || e.skill === 'spelling'))
-      expect(needsLanguageGrade(e, 'alternate')).toBe(false);
+    expect(needsLanguageGrade(writing, c)).toBe(true);
+    expect(needsLanguageGrade(writing, { ...c, response: writing.answers[0] })).toBe(true);
+    for (const e of exercises.filter((e) => e.choices?.length)) expect(needsLanguageGrade(e, c)).toBe(false);
+    const spelling = exercises.find((e) => e.kind === 'type' && e.skill === 'spelling')!;
+    const dictation = exercises.find((e) => e.audio && !e.choices?.length)!;
+    for (const e of [spelling, dictation]) {
+      const state = { ...s, pendingSession: { ...s.pendingSession!, exercises: [e] } };
+      const cmd = { ...c, exercise_id: e.id, response: 'incorrect', played: true };
+      expect(needsLanguageGrade(e, cmd)).toBe(true);
+      const graded = mutateSession(state, cmd, now, { correct: true, feedback: 'Check the letters.' });
+      expect(graded.pendingSession?.results?.[0]).toMatchObject({
+        correct: false,
+        feedback: 'Check the letters.',
+      });
+    }
+    expect(needsLanguageGrade(dictation, c)).toBe(false);
+    expect(needsLanguageGrade(dictation, { ...c, played: true, revealed: true })).toBe(false);
     expect(mutateSession(s, c, now).attempts[0].correct).toBe(false);
     const evaluation = { correct: true, feedback: 'Natural in conversation.' };
     const n = mutateSession(s, c, now, evaluation);
@@ -85,6 +98,25 @@ describe('server adaptive session contract', () => {
       assessed: true,
     });
     expect(mutateSession(n, c, now, evaluation)).toBe(n);
+  });
+  it('records a learner-declared miss without submitting text, scoring it as self-rated, or using AI', () => {
+    const s = mutateSession(fresh(), { action: 'start', session_id: session }, now);
+    const speaking = s.pendingSession!.exercises.find((e) => e.kind === 'speak')!;
+    s.pendingSession!.exercises = [speaking];
+    const c = {
+      action: 'answer' as const,
+      session_id: session,
+      exercise_id: speaking.id,
+      attempt_id: attempt,
+      response: 'placeholder',
+      unknown: true,
+      self_correct: true,
+    };
+    expect(needsLanguageGrade(speaking, c)).toBe(false);
+    const n = mutateSession(s, c, now);
+    expect(n.attempts[0]).toMatchObject({ correct: false, skill: 'speaking', response: '' });
+    expect(n.pendingSession?.results?.[0]).toMatchObject({ unknown: true, assessed: true, selfRated: false });
+    expect(mutateSession(n, c, now)).toBe(n);
   });
   it('records transcribed speech as speaking practice, and retries a skip idempotently', () => {
     const s = mutateSession(fresh(), { action: 'start', session_id: session }, now);

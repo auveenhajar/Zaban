@@ -627,10 +627,6 @@ export function CloudApp() {
   const userId = useRef<string | null>(null);
   const [passwordSetup, setPasswordSetup] = useState<'invite' | 'recovery' | null>(null);
   useEffect(() => {
-    if ('serviceWorker' in navigator && import.meta.env.PROD)
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }, []);
-  useEffect(() => {
     function syncPasswordPage() {
       setForgotPassword(location.hash === forgotPasswordHash);
     }
@@ -1090,6 +1086,7 @@ export function CloudApp() {
               attempt_id: attemptId,
               response: a,
               skip: meta.skip,
+              unknown: meta.unknown,
               revealed: meta.revealed,
               played: meta.played,
               elapsed_ms: elapsed,

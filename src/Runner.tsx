@@ -24,7 +24,7 @@ export function Runner({
     id: string,
     result: Result,
     elapsedMs: number,
-    meta: { skip: boolean; revealed: boolean; played: boolean; recording?: Blob },
+    meta: { skip: boolean; unknown?: boolean; revealed: boolean; played: boolean; recording?: Blob },
   ) => void | Promise<Result | void>;
   onFlag: (e: Exercise) => void;
   onFinish: (session: string, min: number, results: Result[], keepLearning: boolean) => void;
@@ -77,12 +77,23 @@ export function Runner({
     [replay],
   );
 
-  async function submit(skip = false, self?: boolean) {
+  async function submit({
+    skip = false,
+    unknown = false,
+    self,
+  }: { skip?: boolean; unknown?: boolean; self?: boolean } = {}) {
     if (inFlight.current || grade || (e.kind === 'speak' && mic !== 'idle')) return;
     if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
     const assessed = !skip && (!e.audio || heard) && (!revealed || self !== undefined);
-    const correct = !skip && (self ?? matches(e, answer));
-    const local = { exerciseId: e.id, skill: e.skill, correct, assessed, selfRated: self !== undefined };
+    const correct = !skip && !unknown && (self ?? matches(e, answer));
+    const local = {
+      exerciseId: e.id,
+      skill: e.skill,
+      correct,
+      assessed,
+      selfRated: self !== undefined,
+      unknown,
+    };
     const duration = Math.max(0, Math.min(120000, Date.now() - itemStart.current));
     inFlight.current = true;
     setSaving(true);
@@ -90,13 +101,19 @@ export function Runner({
     try {
       const saved = await onAttempt(
         e,
-        answer,
+        unknown ? '' : answer,
         correct,
         revealed || self !== undefined,
         attempt.current,
         local,
         duration,
-        { skip, revealed, played: heard, recording: online && !skip ? recording : undefined },
+        {
+          skip,
+          unknown,
+          revealed,
+          played: heard,
+          recording: online && !skip && !unknown ? recording : undefined,
+        },
       );
       const result = saved ?? local;
       elapsed.current += duration;
@@ -361,10 +378,10 @@ export function Runner({
                   <div className="feedback">
                     <div dir="auto">{e.answers.join(' / ') || e.explanation}</div>
                     <div className="inline-form">
-                      <Button onClick={() => submit(false, true)} disabled={busy}>
+                      <Button onClick={() => submit({ self: true })} disabled={busy}>
                         I recalled it
                       </Button>
-                      <Button secondary onClick={() => submit(false, false)} disabled={busy}>
+                      <Button secondary onClick={() => submit({ self: false })} disabled={busy}>
                         Needs work
                       </Button>
                     </div>
@@ -391,7 +408,13 @@ export function Runner({
         {grade && (
           <div className={'feedback ' + (grade.correct ? 'good' : 'bad')} aria-live="polite">
             <strong>
-              {grade.assessed === false ? 'Not scored' : grade.correct ? 'Well done!' : 'Keep practicing'}
+              {grade.assessed === false
+                ? 'Not scored'
+                : grade.unknown
+                  ? 'Let’s review the answer'
+                  : grade.correct
+                    ? 'Well done!'
+                    : 'Keep practicing'}
             </strong>
             {grade.transcript && (
               <p>
@@ -403,13 +426,15 @@ export function Runner({
                 {grade.feedback}
               </p>
             )}
+            {online && grade.feedback && <small>AI feedback</small>}
+            {grade.unknown && grade.assessed !== false && <small>We’ll bring this back for review.</small>}
             <p dir="auto">{e.explanation}</p>
             {(grade.example ? [grade.example] : e.answers).map((example) => (
               <div className="feedback-example" dir="auto" key={example}>
                 {example}
               </div>
             ))}
-            {!grade.correct && e.kind === 'type' && !online && (
+            {!grade.correct && !grade.unknown && e.kind === 'type' && !online && (
               <small>Preview checks known answers only.</small>
             )}
           </div>
@@ -433,9 +458,14 @@ export function Runner({
             )
           )}
           {!grade && (
-            <button className="text-button" disabled={busy} onClick={() => submit(true)}>
-              Skip this exercise
-            </button>
+            <>
+              <Button secondary disabled={busy} onClick={() => submit({ unknown: true })}>
+                I don't know
+              </Button>
+              <button className="text-button" disabled={busy} onClick={() => submit({ skip: true })}>
+                Skip this exercise
+              </button>
+            </>
           )}
           <button
             className="text-button"

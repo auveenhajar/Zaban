@@ -62,3 +62,18 @@ test('mobile layout and reading practice', async ({ page }) => {
   await page.getByRole('button', { name: 'Review', exact: true }).last().click();
   await expect(page.getByText('Government', { exact: true })).toBeVisible();
 });
+test('I don’t know reveals the answer and advances without typing', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 650 });
+  await page.addInitScript(() => localStorage.setItem('zaban-setup', '1'));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
+  await page.getByRole('button', { name: 'Start placement' }).click();
+  await page.getByRole('button', { name: "I don't know" }).click();
+  await expect(page.getByText('Let’s review the answer')).toBeVisible();
+  await expect(page.locator('.feedback-example')).toHaveText('ب');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: "I don't know" }).click();
+  await expect(page.locator('.feedback-example')).toHaveText('چ');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText('3/20', { exact: true })).toBeVisible();
+});
