@@ -30,4 +30,4 @@ Updated 2026-12-26 after the repository cleanup. Start here and in [AGENTS.md](A
 ## Verification baseline
 
 - **Local:** 58 unit/PGlite tests and six Chromium preview tests passed. Both builds, both Edge typechecks, generated-file checks and strict unused-code checks passed for repository source; `npm audit` reported zero advisories. Mocked cloud Chromium and WebKit verified learner management, invitation and password reset. No paid calls were made for verification.
-- **Last recorded hosted rollout:** Pages run `52022708754` published `85966a5`; the live page and install manifest reference the new Persian icons. The previous API rollout rejected unauthenticated audio requests with 401. Physical iPhone audio and replacement of the icon on existing installations remain unverified.
+- **Last recorded hosted rollout:** Pages run `52023761379` published `b4e03d1`; CI passed, the live sign-in and reset screens opened, and the API rejected an unauthenticated account request with 401. Physical iPhone audio and icon replacement on existing installations remain unverified.

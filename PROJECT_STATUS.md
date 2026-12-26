@@ -10,6 +10,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Split the cloud owner roster and password reset into their own components. Removed unused layout styles, imports, state, a test-only budget helper and duplicate Node Web Push dependencies. The reminders function retains its pinned Deno dependency, and database reservations remain covered by PGlite authorization tests.
 - Consolidated three old status and roadmap files into the current development snapshot and rollout history. Updated the architecture, database and deployment guides to match the hosted app. CI verifies formatting, unused code, generated files and Edge types.
 - All 58 unit/PGlite tests, six preview browser tests, both builds and both Edge typechecks passed. Mocked Chromium and WebKit verified cloud learner management, invitation and password reset. The Vitest update cleared the dependency audit; no paid calls were made.
+- CI run `52023748885` passed. Pages run `52023761379` published `b4e03d1`; the live sign-in and password reset screens open, and the redeployed API rejected an unauthenticated account request with 401.
 
 ## Persian logo (2026-12-26)
 
