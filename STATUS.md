@@ -81,3 +81,7 @@ This section supersedes earlier contradictory milestone status.
 - Account Settings has one Reset Password button. Manage Learners has collapsible invitations and displays learners, streaks, monthly OpenAI usage, and account access controls.
 - Access is restricted to the claimed owner in both the API and database. Usage shows per-model token counts for new requests, with shared and historical usage labeled separately. Reservations are estimates; actual invoice reconciliation is not implemented.
 - Exercise generation was removed; existing saved exercises, daily readings, and vocabulary lookup remain available.
+
+## Invitation confirmation and month picker — 2026-12-26
+
+- Add Learners now names the recipient on success and explains that the owner shares the invitation link manually. The Learners month picker fits inside the card. Both changes were checked in mobile WebKit at 320px and 390px with mocked cloud data.

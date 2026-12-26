@@ -5,6 +5,14 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Invitation confirmation and month picker (2026-12-26)
+
+- Add Learners creates a private, single-use link for the owner to share. It does not send email.
+  After creation, the form is replaced by a confirmation with the recipient's name and email, a
+  copy-link button, and an explicit action to invite another learner.
+- Scoped the native month input to the Learners card. Mobile WebKit at 320px and 390px verified
+  the input width, month filtering, and the invitation confirmation and copy flow with mocked cloud data.
+
 ## Owner-only learner management (2026-12-26)
 
 - Account Settings has one Reset Password button. Manage Learners contains an Add Learners dropdown,

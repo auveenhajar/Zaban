@@ -790,6 +790,12 @@ form:not(.inline-form) {
 .learner-report h2 {
   margin-bottom: 0;
 }
+.invitation-confirmation {
+  overflow-wrap: anywhere;
+}
+.usage-month {
+  grid-template-columns: minmax(0, 1fr);
+}
 .learner-row {
   border-top: 1px solid var(--line);
   padding-top: 14px;
@@ -1397,7 +1403,8 @@ select {
 .reminder-fields {
   gap: 16px;
 }
-.reminder-fields input[type='time'] {
+.reminder-fields input[type='time'],
+.usage-month input[type='month'] {
   /* Use the field's CSS box in iOS Safari while keeping the native time picker. */
   -webkit-appearance: none;
   appearance: none;
