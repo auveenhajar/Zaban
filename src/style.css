@@ -790,6 +790,25 @@ form:not(.inline-form) {
 .learner-report h2 {
   margin-bottom: 0;
 }
+.learner-group {
+  border-top: 1px solid var(--line);
+}
+.learner-group > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.learner-group > summary::-webkit-details-marker {
+  display: none;
+}
+.learner-group[open] > summary svg {
+  transform: rotate(180deg);
+}
 .invitation-confirmation {
   overflow-wrap: anywhere;
 }
@@ -801,6 +820,9 @@ form:not(.inline-form) {
   padding-top: 14px;
   display: grid;
   gap: 10px;
+}
+.learner-row + .learner-row {
+  margin-top: 14px;
 }
 .learner-heading {
   display: flex;

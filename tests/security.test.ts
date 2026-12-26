@@ -11,7 +11,7 @@ async function as(id: string) {
 }
 beforeAll(async () => {
   db = new PGlite();
-  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key, email text);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  grant usage on schema auth to authenticated,anon,service_role;grant execute on function auth.uid() to authenticated,anon,service_role;`);
   const dir = new URL('../supabase/migrations/', import.meta.url);
@@ -111,6 +111,7 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
     const owner = '33333333-3333-4333-8333-333333333333';
     await db.exec('reset role');
     await db.query("update public.profiles set role='admin' where id=$1", [u1]);
+    await db.query("update auth.users set email='learner@example.test' where id=$1", [u2]);
     await db.query(
       `insert into public.ai_usage
          (user_id,month,reserved_cents,purpose,model,input_tokens,cached_input_tokens,output_tokens)
@@ -120,14 +121,20 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
       [u2],
     );
     const report = 'select id,status,usage from public.zaban_learner_report($1,$2) order by id';
+    const inviteStatus = 'select public.zaban_invitation_status($1,$2) as status';
     await as(u1);
     expect((await db.query('select name from public.profiles')).rows).toEqual([{ name: 'One' }]);
     await expect(db.query(report, [owner, '2026-11-01'])).rejects.toThrow();
+    await expect(db.query(inviteStatus, [owner, 'learner@example.test'])).rejects.toThrow();
     await as(owner);
     expect((await db.query('select id from public.profiles')).rows).toHaveLength(3);
     await expect(db.query(report, [owner, '2026-11-01'])).rejects.toThrow();
     await db.exec('reset role; set role service_role');
     expect((await db.query(report, [u1, '2026-11-01'])).rows).toEqual([]);
+    expect((await db.query(inviteStatus, [u1, 'learner@example.test'])).rows).toEqual([{ status: null }]);
+    expect((await db.query(inviteStatus, [owner, 'LEARNER@example.test'])).rows).toEqual([
+      { status: 'suspended' },
+    ]);
     expect((await db.query(report, [owner, '2026-11-01'])).rows).toEqual([
       { id: u1, status: 'active', usage: [] },
       {
@@ -146,6 +153,7 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
           }),
         ],
       },
+      { id: owner, status: 'active', usage: [] },
     ]);
     const tagged = await db.query<{ id: string }>(
       "select public.reserve_ai_usage($1,1,'word_lookup') as id",

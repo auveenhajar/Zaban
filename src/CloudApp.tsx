@@ -186,7 +186,7 @@ const usageLabels = {
   legacy: 'Historical usage (unclassified)',
 };
 
-function ManageLearners() {
+function ManageLearners({ ownerId }: { ownerId: string }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [report, setReport] = useState<LearnerReport | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
@@ -196,6 +196,12 @@ function ManageLearners() {
   const [actionError, setActionError] = useState('');
   const [invitation, setInvitation] = useState<{ name: string; email: string; link: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [setupLink, setSetupLink] = useState<{
+    id: string;
+    kind: 'invite' | 'app';
+    link: string;
+    copied: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -244,6 +250,7 @@ function ManageLearners() {
     setActionError('');
     try {
       await cloudCall({ action: 'account_status', user_id: id, status });
+      if (status === 'suspended') setSetupLink((current) => (current?.id === id ? null : current));
       setReport(
         (current) =>
           current && {
@@ -261,7 +268,27 @@ function ManageLearners() {
     }
   }
 
+  async function getSetupLink(id: string) {
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await cloudCall<{ kind: 'invite' | 'app'; link: string }>({
+        action: 'account_setup_link',
+        user_id: id,
+      });
+      setSetupLink({ id, ...result, copied: false });
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const learners = report?.month === month ? report.accounts : [];
+  const groups = [
+    { title: 'Active', accounts: learners.filter((learner) => learner.status === 'active') },
+    { title: 'Disabled', accounts: learners.filter((learner) => learner.status === 'suspended') },
+  ];
   return (
     <>
       <h1>Manage Learners</h1>
@@ -356,51 +383,117 @@ function ManageLearners() {
         )}
         {loading && !learners.length && <p role="status">Loading learners…</p>}
         {!loading && !loadError && !learners.length && <p>No learners yet.</p>}
-        {learners.map((learner) => (
-          <article className="learner-row" key={learner.id}>
-            <div className="learner-heading">
-              <div>
-                <h3>{learner.name}</h3>
-                <p className="profile-help">
-                  {learner.status === 'active' ? 'Active' : 'Disabled'} · {learner.streak}{' '}
-                  {learner.streak === 1 ? 'day' : 'days'} in a row
-                </p>
-              </div>
-              <Button
-                secondary
-                disabled={busy || loading}
-                onClick={() =>
-                  void changeStatus(learner.id, learner.status === 'active' ? 'suspended' : 'active')
-                }
-              >
-                {learner.status === 'active' ? 'Disable Account' : 'Reactivate Account'}
-              </Button>
-            </div>
-            <p className="profile-help">Monthly AI limit: {usd.format(learner.monthly_limit_cents / 100)}</p>
-            {learner.usage.length === 0 && <p className="profile-help">No usage recorded this month.</p>}
-            {learner.usage.map((usage) => (
-              <div className="learner-usage" key={`${usage.purpose}:${usage.model ?? ''}`}>
-                <strong>{usageLabels[usage.purpose]}</strong>
-                {usage.model && <p>{usage.model}</p>}
-                <p>
-                  {usage.requests} {usage.requests === 1 ? 'request' : 'requests'} recorded
-                </p>
-                {usage.metered_requests > 0 && (
-                  <p>
-                    Input: {usage.input_tokens?.toLocaleString()} (
-                    {usage.cached_input_tokens?.toLocaleString() ?? '0'} cached)
-                    {' · '}Output: {usage.output_tokens?.toLocaleString()} tokens
+        {learners.length > 0 &&
+          groups.map(({ title, accounts }) => (
+            <details className="learner-group" key={title} open={title === 'Active' ? true : undefined}>
+              <summary>
+                <span>
+                  {title} ({accounts.length})
+                </span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+              {accounts.length === 0 && <p className="profile-help">No {title.toLowerCase()} accounts.</p>}
+              {accounts.map((learner) => (
+                <article className="learner-row" key={learner.id}>
+                  <div className="learner-heading">
+                    <div>
+                      <h3>{learner.name}</h3>
+                      <p className="profile-help">
+                        {learner.id === ownerId && 'Owner · '}
+                        {learner.streak} {learner.streak === 1 ? 'day' : 'days'} in a row
+                      </p>
+                    </div>
+                  </div>
+                  {learner.id !== ownerId && (
+                    <div className="button-row">
+                      {learner.status === 'active' && (
+                        <Button secondary disabled={busy} onClick={() => void getSetupLink(learner.id)}>
+                          Get Setup Link
+                        </Button>
+                      )}
+                      <Button
+                        secondary
+                        disabled={busy || loading}
+                        onClick={() =>
+                          void changeStatus(learner.id, learner.status === 'active' ? 'suspended' : 'active')
+                        }
+                      >
+                        {learner.status === 'active' ? 'Disable Account' : 'Reactivate Account'}
+                      </Button>
+                    </div>
+                  )}
+                  {learner.status === 'active' && setupLink?.id === learner.id && (
+                    <>
+                      <p className="profile-help" role="status">
+                        {setupLink.kind === 'invite'
+                          ? 'Send this new, single-use invitation link to the learner so they can set a password.'
+                          : 'Send this app link to the learner so they can open Zaban and sign in.'}
+                      </p>
+                      <div className="button-row">
+                        {typeof navigator.share === 'function' && (
+                          <Button
+                            secondary
+                            onClick={() => {
+                              void navigator
+                                .share({ title: 'Set up Zaban', url: setupLink.link })
+                                .catch((e) => {
+                                  if (e.name !== 'AbortError')
+                                    setActionError('Could not share the setup link.');
+                                });
+                            }}
+                          >
+                            Share Link
+                          </Button>
+                        )}
+                        <Button
+                          secondary
+                          onClick={() => {
+                            void navigator.clipboard
+                              .writeText(setupLink.link)
+                              .then(() =>
+                                setSetupLink((current) =>
+                                  current === setupLink ? { ...current, copied: true } : current,
+                                ),
+                              )
+                              .catch(() => setActionError('Could not copy the setup link.'));
+                          }}
+                        >
+                          {setupLink.copied ? 'Link copied' : 'Copy Link'}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                  <p className="profile-help">
+                    Monthly AI limit: {usd.format(learner.monthly_limit_cents / 100)}
                   </p>
-                )}
-                {usage.metered_requests < usage.requests && <p>Some requests have no token data.</p>}
-                <p>
-                  Reserved: {usd.format(usage.reserved_cents / 100)} · Recorded cost:{' '}
-                  {usage.actual_cents === null ? 'unavailable' : usd.format(usage.actual_cents / 100)}
-                </p>
-              </div>
-            ))}
-          </article>
-        ))}
+                  {learner.usage.length === 0 && (
+                    <p className="profile-help">No usage recorded this month.</p>
+                  )}
+                  {learner.usage.map((usage) => (
+                    <div className="learner-usage" key={`${usage.purpose}:${usage.model ?? ''}`}>
+                      <strong>{usageLabels[usage.purpose]}</strong>
+                      {usage.model && <p>{usage.model}</p>}
+                      <p>
+                        {usage.requests} {usage.requests === 1 ? 'request' : 'requests'} recorded
+                      </p>
+                      {usage.metered_requests > 0 && (
+                        <p>
+                          Input: {usage.input_tokens?.toLocaleString()} (
+                          {usage.cached_input_tokens?.toLocaleString() ?? '0'} cached)
+                          {' · '}Output: {usage.output_tokens?.toLocaleString()} tokens
+                        </p>
+                      )}
+                      {usage.metered_requests < usage.requests && <p>Some requests have no token data.</p>}
+                      <p>
+                        Reserved: {usd.format(usage.reserved_cents / 100)} · Recorded cost:{' '}
+                        {usage.actual_cents === null ? 'unavailable' : usd.format(usage.actual_cents / 100)}
+                      </p>
+                    </div>
+                  ))}
+                </article>
+              ))}
+            </details>
+          ))}
       </section>
     </>
   );
@@ -1294,7 +1387,9 @@ export function CloudApp() {
             </button>
           </>
         )}
-        {tab === 'Admin' && profile.can_manage_learners && <ManageLearners />}
+        {tab === 'Admin' && profile.can_manage_learners && (
+          <ManageLearners key={profile.id} ownerId={profile.id} />
+        )}
       </main>
       <div className="bottom-nav">
         {nav

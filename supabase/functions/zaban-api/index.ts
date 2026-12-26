@@ -402,6 +402,18 @@ Deno.serve(async (req) => {
       const budget = Number(body.budget_cents ?? 500);
       if (!Number.isInteger(budget) || budget < 0 || budget > 10000)
         return json({ error: 'Invalid budget' }, 400);
+      const { data: existingStatus, error: lookupError } = await admin.rpc('zaban_invitation_status', {
+        p_owner: user.id,
+        p_email: email,
+      });
+      if (lookupError) return json({ error: 'Could not check for an existing learner' }, 503);
+      if (existingStatus === 'suspended')
+        return json(
+          { error: 'This account is under Disabled. Reactivate it there to get a setup link.' },
+          409,
+        );
+      if (existingStatus)
+        return json({ error: 'This account already exists. Use its row in the Active list.' }, 409);
       // Auth provider owns the one-time invitation link lifecycle; public signup remains disabled.
       const { data, error } = await admin.auth.admin.generateLink({
         type: 'invite',
@@ -419,12 +431,46 @@ Deno.serve(async (req) => {
         .insert({ actor: user.id, action: 'invite_created', details: { target: data.user.id } });
       return json({ invite_url: data.properties.action_link, user_id: data.user.id });
     }
+    if (action === 'account_setup_link') {
+      if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
+      const target = body.user_id;
+      if (
+        typeof target !== 'string' ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target) ||
+        target.toLowerCase() === user.id.toLowerCase()
+      )
+        return json({ error: 'Choose a learner account' }, 400);
+      const { data: learner, error: learnerError } = await admin
+        .from('profiles')
+        .select('status')
+        .eq('id', target)
+        .maybeSingle();
+      if (learnerError) return json({ error: 'Could not look up learner account' }, 503);
+      if (learner?.status !== 'active')
+        return json({ error: 'Reactivate this learner to get a setup link' }, 409);
+      const { data: account, error: accountError } = await admin.auth.admin.getUserById(target);
+      if (accountError || !account.user?.email) return json({ error: 'Learner account unavailable' }, 503);
+      if (account.user.email_confirmed_at) return json({ kind: 'app', link: redirect });
+      const { data, error } = await admin.auth.admin.generateLink({
+        type: 'invite',
+        email: account.user.email,
+        options: { redirectTo: redirect },
+      });
+      if (error || data.user?.id !== target || !data.properties?.action_link)
+        return json({ error: 'Could not renew the invitation link' }, 409);
+      await admin.from('audit_logs').insert({
+        actor: user.id,
+        action: 'invite_renewed',
+        details: { target },
+      });
+      return json({ kind: 'invite', link: data.properties.action_link });
+    }
     if (action === 'account_status') {
       if (!canManageLearners) return json({ error: 'Owner access required' }, 403);
       if (
         !['active', 'suspended'].includes(body.status) ||
         typeof body.user_id !== 'string' ||
-        body.user_id === user.id
+        body.user_id.toLowerCase() === user.id.toLowerCase()
       )
         return json({ error: 'Invalid status request' }, 400);
       const { data, error } = await admin

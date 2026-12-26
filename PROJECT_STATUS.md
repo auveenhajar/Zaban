@@ -5,6 +5,17 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Learner reactivation and setup links (2026-12-26)
+
+- The roster includes the owner and separates Active accounts from a collapsed Disabled list. The
+  owner cannot be disabled. Reactivation retains the existing account and makes Get Setup Link available.
+- For pending accounts, the owner can generate and share a replacement one-time invitation. For
+  confirmed accounts, the same action shares the app's installation/sign-in link without changing
+  credentials. Duplicate invitations direct the owner back to the existing roster entry.
+- Mobile WebKit at 320px and 390px verified grouping, reactivation and copying both link types with
+  mock data. A mocked Edge API run checked owner authorization, duplicate and disabled states, and
+  selection of the correct link. Before rollout the one existing learner was active and confirmed.
+
 ## Invitation confirmation and month picker (2026-12-26)
 
 - Add Learners creates a private, single-use link for the owner to share. It does not send email.

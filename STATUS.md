@@ -85,3 +85,8 @@ This section supersedes earlier contradictory milestone status.
 ## Invitation confirmation and month picker — 2026-12-26
 
 - Add Learners now names the recipient on success and explains that the owner shares the invitation link manually. The Learners month picker fits inside the card. Both changes were checked in mobile WebKit at 320px and 390px with mocked cloud data.
+
+## Learner reactivation — 2026-12-26
+
+- Active and Disabled accounts appear in separate groups. Disabled starts collapsed, and the owner appears in Active without a disable action.
+- Reactivated accounts can share a setup link: a replacement invitation for pending accounts or the app sign-in/install link for confirmed accounts. Mobile WebKit and mocked Edge checks verified both paths.
