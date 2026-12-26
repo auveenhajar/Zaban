@@ -1,12 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Brain,
   Mic,
   Headphones,
-  Home,
-  Route,
-  User,
   Settings,
   Flame,
   Snowflake,
@@ -17,27 +14,16 @@ import {
   ChevronRight,
   Plus,
   Volume2,
-  Menu,
-  Smartphone,
-  Monitor,
-  Share,
   Download,
-  Bell,
   Flag,
   LogOut,
   Newspaper,
   Lock,
-  Search,
-  CheckCircle2,
   Sparkles,
-  Target,
   BookMarked,
-  BarChart3,
   Users,
-  X,
-  Play,
 } from 'lucide-react';
-import { lessons, levels, vocab, readings, type Exercise, type Lesson, type Modality } from './content';
+import { lessons, levels, vocab, readings, type Lesson } from './content';
 import {
   fresh,
   record,
@@ -50,16 +36,14 @@ import {
   LATEST_REMINDER_TIME,
   due,
   mastery,
-  nextLesson,
   reviewExercises,
-  matches,
   modalities,
   dateKey,
   shiftDay,
   type State,
   type Prefs,
 } from './engine';
-import { accounts, active, loadState, saveState, saveAccounts, redeem, invite, type Account } from './local';
+import { accounts, active, loadState, saveState, saveAccounts, invite, type Account } from './local';
 import {
   planDaily,
   placementPlan,
@@ -67,10 +51,7 @@ import {
   beginPlan,
   advancePlan,
   type PlannedPractice,
-  type Result,
 } from './planner';
-import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile } from './cloud';
-import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
 import { mutateSession } from './session';
@@ -79,13 +60,12 @@ export function App() {
   const [account, setAccount] = useState<Account | null>(
     () => active(localStorage.getItem('zaban-session') || '') || null,
   );
-  const [setup, setSetup] = useState(isInstalled() || !!localStorage.getItem('zaban-setup') || !!account);
+  const [setup] = useState(() => isInstalled() || !!localStorage.getItem('zaban-setup') || !!account);
   const [s, setS] = useState<State>(() => (account ? loadState(account.id) : fresh()));
   const [tab, setTab] = useState('Home');
   const [runner, setRunner] = useState<PlannedPractice | null>(null);
   const [toast, setToast] = useState('');
   const [readId, setReadId] = useState<string | null>(null);
-  const [mode, setMode] = useState('');
   const [adminRefresh, setAdminRefresh] = useState(0);
   const [name, setName] = useState('');
   const [budget, setBudget] = useState(5);
@@ -275,7 +255,6 @@ export function App() {
               key={n}
               onClick={() => {
                 setTab(n);
-                setMode('');
                 setReadId(null);
               }}
             >
@@ -460,7 +439,6 @@ export function App() {
                   'Explore Persian texts',
                   () => {
                     setTab('Explore');
-                    setMode('reader');
                   },
                   'green',
                 ],
@@ -1056,7 +1034,6 @@ export function App() {
             onClick={() => {
               setTab(n);
               setReadId(null);
-              setMode('');
             }}
           >
             <I size={22} />

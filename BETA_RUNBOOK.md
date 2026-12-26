@@ -1,10 +1,16 @@
-# Zaban invitation-only beta deployment
+# Zaban deployment and hosted verification
 
-This runbook applies only to the dedicated Zaban project; never use a service-role or OpenAI secret in frontend or GitHub.
+This runbook applies only to the dedicated Zaban Supabase project (`fgqbwgjnobwxeuijjqkd`) and [GitHub Pages site](https://auveenhajar.github.io/Zaban/). See [AGENTS.md](AGENTS.md) for standing authorization, tests and commands. Never put server credentials or the reserved owner email in GitHub or frontend environment variables.
 
-1. In the Supabase Auth Sign In / Providers configuration, disable public signup and anonymous sign-in, retain email/password and confirmed emails. Under URL Configuration set Site URL and allowed redirect to `https://auveenhajar.github.io/Zaban/` exactly. No wildcard redirects.
-2. The zaban-api Edge Function is deployed with the shared domain modules and JWT verification. It starts disabled if the ZABAN_SERVER_ENABLED secret is absent. Once signup restrictions are verified, set that server-only secret to true; the function's default CORS and invitation redirect match the intended GitHub Pages host. If a failure occurs, set it to false immediately. Do not enable paid AI routes.
-3. In GitHub repo Settings > Pages choose GitHub Actions as source. Run 'Deploy Zaban private beta' on main. This builds cloud mode only using the public URL and publishable key. Confirm the deployment URL and unauthenticated app shows setup/sign-in, never synthetic preview users.
-4. Invite the reserved owner through Supabase Auth Users using the owner's email already recorded privately in owner_bootstrap. Send only after the Pages URL is live and the Auth redirect is configured. The invited owner sets their password; the server checks the confirmed Supabase Auth email and claims the admin profile once. Never create a raw Auth row via SQL or enter a password in chat.
-5. As owner, create two synthetic learner invitations in the Zaban Admin UI using controlled emails, verify each link/password and check independent placement and progress, resume from another browser, suspend test account and verify API access denial, verify anonymous registration denied. Remove or suspend test accounts only after explicit owner approval where applicable. Check live security advisors, logs and zero spending.
-6. Real users should wait until the preceding checks pass. OpenAI, push notifications, validated audio, and complete admin features remain outside this initial beta.
+## Configuration
+
+- In hosted Supabase Auth, keep public signup and anonymous sign-in disabled, retain confirmed email/password access, and use `https://auveenhajar.github.io/Zaban/` as the exact Site URL and allowed redirect. SQL migrations do not update these settings.
+- The Edge API checks Auth, confirmed email and active status; the hosted server gate is already enabled. Do not change server or AI gates without explicit owner approval. Use the `reminders` deploy command only when its code changes.
+- GitHub Pages uses GitHub Actions and the `pages.yml` workflow on `main`. It builds cloud mode with only the Supabase URL and publishable browser key. Confirm that the public page opens installation or sign-in and never preview accounts.
+
+## Hosted smoke tests
+
+1. Verify the site serves the intended release and the API rejects unauthenticated requests. Check CI and the deployment run before recording the rollout.
+2. For initial provisioning only, invite the reserved owner via Supabase Auth after verifying the redirects. The owner sets a password; the API claims `owner_bootstrap` using verified Auth identity. Do not create Auth users directly in SQL.
+3. With approved synthetic learners, verify delivery of invite and recovery flows, one-use redemption, independent placement, cross-browser resume, account isolation, suspension denial and disabled public signup. Do not make paid provider calls to finish a smoke test without approval.
+4. Record actual results in [PROJECT_STATUS.md](PROJECT_STATUS.md). PGlite and mocked browser runs do not substitute for hosted sign-in or physical-device audio and notification checks.

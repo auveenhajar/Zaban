@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { lessons, levels } from '../src/content.ts';
 const q = (v) => "'" + String(v).replaceAll("'", "''") + "'";
 const lines = ['-- Generated draft content. Native-speaker review required before publication.', 'begin;'];
@@ -25,4 +25,13 @@ for (const l of lessons) {
     );
 }
 lines.push('commit;');
-writeFileSync(new URL('../supabase/seed.sql', import.meta.url), lines.join('\n') + '\n');
+const destination = new URL('../supabase/seed.sql', import.meta.url);
+const seed = lines.join('\n') + '\n';
+if (process.argv.includes('--check')) {
+  if (!existsSync(destination) || readFileSync(destination, 'utf8') !== seed) {
+    console.error('Curriculum seed is out of date: supabase/seed.sql');
+    process.exitCode = 1;
+  }
+} else {
+  writeFileSync(destination, seed);
+}

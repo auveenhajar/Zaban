@@ -520,18 +520,6 @@ header {
 .placement .secondary {
   white-space: nowrap;
 }
-footer {
-  display: flex;
-  justify-content: space-between;
-  color: #839184;
-  font-size: 0.75rem;
-  margin-top: 30px;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-}
-.preview-label {
-  font-weight: 650;
-}
 .panel,
 .path section {
   background: #fff;
@@ -1022,55 +1010,10 @@ form:not(.inline-form) {
 .account-choice > div:nth-child(2) {
   flex: 1;
 }
-.phone-demo {
-  height: 300px;
-  border: 7px solid #18382e;
-  background: white;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px;
-  border-radius: 36px;
-  position: relative;
-  margin: 4px auto;
-  width: 240px;
-  gap: 10px;
-}
-.phone-bar {
-  position: absolute;
-  width: 75px;
-  height: 12px;
-  border-radius: 15px;
-  background: #18382e;
-  top: 8px;
-}
-.animated-control {
-  color: #387251;
-  animation: bob 1.6s ease-in-out infinite;
-}
 @keyframes bob {
   50% {
     transform: translateY(-7px);
   }
-}
-.phone-demo p {
-  font-size: 0.83rem;
-  color: var(--muted);
-}
-.dots {
-  display: flex;
-  gap: 6px;
-}
-.dots i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #dce3d5;
-}
-.dots .selected {
-  background: #397758;
 }
 .runner {
   min-height: 100vh;

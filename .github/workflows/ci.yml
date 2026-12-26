@@ -10,7 +10,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run format:check
+      - run: npm run check:generated
+      - run: npx tsc --noEmit --noUnusedLocals --noUnusedParameters
       - run: npm test
       - run: npm run build
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --node-modules-dir=none --no-lock supabase/functions/zaban-api/index.ts supabase/functions/reminders/index.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

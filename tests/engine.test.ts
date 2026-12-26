@@ -9,7 +9,6 @@ import {
   matches,
   due,
   reminderSlot,
-  reserveBudget,
   reviewKey,
   dateKey,
 } from '../src/engine';
@@ -104,10 +103,5 @@ describe('learning engine', () => {
     expect(reminderSlot(prefs, at('23:31'), 0)).toBeNull();
     expect(reminderSlot({ ...prefs, time: '23:30' }, at('23:30'), 0)).toBe(3);
     expect(reminderSlot({ ...prefs, time: '23:31' }, at('23:31'), 0)).toBeNull();
-  });
-  it('fails budget reservation if over limit or malformed', () => {
-    expect(reserveBudget(100, 20, 10, 130)).toBe(true);
-    expect(reserveBudget(100, 20, 11, 130)).toBe(false);
-    expect(reserveBudget(0, 0, -1, 100)).toBe(false);
   });
 });

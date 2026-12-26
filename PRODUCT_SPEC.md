@@ -1,5 +1,7 @@
 # Zaban | زبان — product specification v0.1
 
+This document describes the intended product. See [development status](DEVELOPMENT_STATUS.md) for what is implemented and verified.
+
 Private invitation-only Persian learning PWA for heritage speakers and beginners. North star: independent reading and writing, comfortable conversational Tehrani Persian, increasingly sophisticated vocabulary and authentic news comprehension. Never conflate recognition with production or colloquial with incorrect.
 
 ## Learner journey

@@ -39,14 +39,15 @@ Always run `npm run format`, `npm test`, and `npm run build` before pushing, and
 - `npm run build` — `tsc -b && vite build` (typecheck + production build).
 - `npm run test:e2e` — Playwright; needs Chromium (`npx playwright install chromium`). Serves on 127.0.0.1:4173. If a Chromium already exists, set `CHROMIUM_PATH` to its path.
 - `npm run format` / `npm run format:check` — Prettier (config in `.prettierrc.json`). Format before committing.
-- CI (`.github/workflows/ci.yml`) installs dependencies, runs unit/SQL tests, builds, and runs Playwright. Run Playwright for UI changes and typecheck both Edge Functions for server changes: `deno check --node-modules-dir=none --no-lock supabase/functions/{zaban-api,reminders}/index.ts`.
+- CI (`.github/workflows/ci.yml`) checks formatting, unused TypeScript locals/parameters, and generated files, then runs unit/SQL tests, the build, Edge typechecks and Playwright. Run Playwright for UI changes and typecheck both Edge Functions for server changes: `deno check --node-modules-dir=none --no-lock supabase/functions/{zaban-api,reminders}/index.ts`.
 
 ## Source-of-truth and codegen
 
 - Domain logic lives in `src/`: `engine.ts` (grading, FSRS and progress), `planner.ts` (adaptive practice), `session.ts` (state transitions), `content.ts` and `mini-lessons.ts` (curriculum), `generate.ts` (pure AI prompt/schema helpers), and `practice-audio.ts` (audio format).
-- UI lives in `src/{App,CloudApp,Runner,Onboarding}.tsx` (preview app, cloud app, exercise runner, setup/sign-in) with shared helpers in `src/ui.tsx`; `src/main.tsx` only picks the root by mode. `src/cloud.ts` / `src/local.ts` are the two data adapters.
+- UI entry points are `src/{App,CloudApp,Runner,Onboarding}.tsx`, with focused cloud screens in `src/{ManageLearners,PasswordResetRequest}.tsx` and shared UI in `src/ui.tsx`. `src/main.tsx` picks the root by mode; `src/cloud.ts` and `src/local.ts` are the two data adapters.
 - After changing a shared module, run `node scripts/generate-edge-shared.mjs` to regenerate the Deno copies in `supabase/functions/_shared/`. Do not hand-edit those copies.
 - `node scripts/generate-seed.mjs` generates `supabase/seed.sql` from `src/content.ts`. Seed content is draft/unpublished and requires native-speaker review.
+- `npm run check:generated` verifies both generated outputs without rewriting files.
 
 ## Modes
 

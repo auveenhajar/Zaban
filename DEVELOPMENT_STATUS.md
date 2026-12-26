@@ -1,6 +1,6 @@
 # Zaban development status
 
-Updated 2026-12-26 for the Persian ز logo. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps the dated verification and rollout history. Older status and roadmap entries can describe earlier states.
+Updated 2026-12-26 after the repository cleanup. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps dated verification and rollout history.
 
 ## Implemented
 
@@ -14,10 +14,11 @@ Updated 2026-12-26 for the Persian ز logo. Start here and in [AGENTS.md](AGENTS
 1. **Verify the hosted learner journey end to end.** Owner sign-in, the exact Auth redirect and unauthenticated API rejection are documented. A single hosted smoke test covering invite redemption, independent placement, cross-browser resume, account isolation and suspension denial is still outstanding. Live recovery email delivery has not been verified.
 2. **Validate real devices and Persian content.** Test physical-device recording, audio playback and installed iOS/Android push delivery, including DST and subscription cleanup. Server cron and mocked browser checks do not verify delivery. Speaking feedback evaluates the transcript; it cannot measure pronunciation. Older custom words without stored or authored phonetics still offer audio where available. The seed is draft and needs native-speaker review and expansion; exercise generation was removed, and practice falls back to review when new material runs low.
 3. **Close cloud gaps for daily use.** The Learn path, dedicated mistakes review, tap-glossary/custom-text reader and offline progress sync are still missing. The service worker caches the app shell. Comprehension and grammar are not independently tracked, and held-out assessments and normalized progress reporting remain pending.
-4. **Address maintenance and operational gaps.** The cloud JS bundle is about 562 kB minified and triggers Vite's chunk warning. Dependency audit reports three dev-tool advisories; `npm audit --omit=dev` reported none. Content review/publishing, flag triage, and a backup/restore drill remain outstanding.
+4. **Address maintenance and operational gaps.** The cloud JS bundle is about 564 kB minified and triggers Vite's chunk warning. Content review/publishing, flag triage, load testing, and a backup/restore drill remain outstanding.
 
 ## Recent changes
 
+- Separated cloud learner management and password reset into their own components, removed unused UI code and dependencies, consolidated outdated project documentation, and added CI checks for generated files and Edge types.
 - Replaced the Latin Z logo with a custom Persian ز across app screens, installation artwork, favicon, home-screen assets and notifications. `public/zaban-icon.svg` is the source for both PNG sizes.
 - Listening choices rotate through correct-answer positions and keep their order on resume. The ear uses native media playback and stays gray until playback ends. Feedback uses English sentence templates, with Persian examples separate, and cloud startup shows the centered Z icon.
 - Standardized Persian answer feedback and added quiet animated ear controls for listening and model answers.
@@ -28,5 +29,5 @@ Updated 2026-12-26 for the Persian ز logo. Start here and in [AGENTS.md](AGENTS
 
 ## Verification baseline
 
-- **Local:** 59 unit/PGlite tests and six Chromium preview tests passed. Both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit checked native WAV playback, gray/green controls, replay, transcript gating, English-only feedback and the centered startup icon. No paid calls were made for verification.
+- **Local:** 58 unit/PGlite tests and six Chromium preview tests passed. Both builds, both Edge typechecks, generated-file checks and strict unused-code checks passed for repository source; `npm audit` reported zero advisories. Mocked cloud Chromium and WebKit verified learner management, invitation and password reset. No paid calls were made for verification.
 - **Last recorded hosted rollout:** Pages run `52022708754` published `85966a5`; the live page and install manifest reference the new Persian icons. The previous API rollout rejected unauthenticated audio requests with 401. Physical iPhone audio and replacement of the icon on existing installations remain unverified.

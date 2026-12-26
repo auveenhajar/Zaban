@@ -1,9 +1,21 @@
 # Architecture
 
-React/TypeScript/Vite, Tailwind, mobile-first PWA, GitHub Pages static hosting (relative assets, hash routes), Supabase Auth/Postgres/Storage/Edge Functions/Cron, ts-fsrs, Web Push/VAPID. OpenAI API only via secret-bearing backend, model IDs environment configurable. Local preview is a synthetic browser-only sandbox; production adapter is explicitly separate and must not fall back to local mode for failed auth. No live service configured in this initial milestone.
-Data: reviewed shared curriculum -> lesson selector -> exercise renderer -> attempt grading -> updates to skill and modality card -> activity ledger/streak. Immutable attempt IDs and curriculum versions; production RPC transactions must validate and update in one operation. AI free response grading uses structured output, bounded input, allowed rubrics; never executes content or trusts user-supplied user IDs. Audio cache by hash and access scope, raw voice discard. Use server budgets reserved atomically before requests and reconciled against actual usage; fail closed. Server timestamps and civil day in learner IANA time zone. Reminders scheduled by civil-day slot; recheck completion and account status immediately before sending; per-device/day/slot deduplication; revoke invalid subscriptions; quiet hours and no spill into next day. Offline progress sync with idempotency IDs and authenticated user namespace; production offline mutations require conflict handling.
-Security: RLS on all tables, active membership function, admin roles from service-managed profile, no service key in browser, disabled public signups, one-use invites via authenticated admin issuance. Private storage for recordings, narrow access. Audit actions; data deletion/export; retention and backups. Do not use OHSU research infrastructure.
+## Runtime modes
 
-## Daily session engine (milestone 0.2)
+- **Preview:** `App` loads synthetic accounts and progress through `src/local.ts`. All practice and grading run in the browser. No hosted credentials are needed.
+- **Cloud:** `CloudApp` uses the Supabase client in `src/cloud.ts` for Auth and calls the `zaban-api` Edge Function for learner and owner actions. Missing configuration or Auth failures never fall back to preview. GitHub Pages builds this mode explicitly.
+- **Shared UI:** `Runner` renders the exercises in both modes. `Onboarding` handles installation; `ManageLearners` and `PasswordResetRequest` own their cloud screens. The service worker caches the app shell and receives Web Push. Cloud practice requires a connection to save progress.
 
-Pure TypeScript planner: first-time 20-prompt placement, independent measured and self-reported estimates, FSRS review due priority, recent unresolved mistakes, new saved words, competency-specific tier selection, modality interleaving, and maintenance fallback with a new-generation signal. Persistent session id, cursor, results, duration and day enable exact resume and transaction idempotence. The same deterministic domain source is copied by scripts/generate-edge-shared.mjs to Deno-compatible Edge shared modules; regenerate when domain changes. The server verifies the Auth token, confirmed email and active profile, computes grades and state transitions server-side and uses optimistic revision compare-and-swap for writes to learner_state. Browser writes and owner claiming are denied at the database level. owner_bootstrap is a private service-role-only reservation; only the edge handler can claim it using verified Auth identity. This is an incremental JSON state persistence boundary; normalized reporting, audit/retention, bounded attempt growth, live concurrent integration tests and AI content ingestion remain required. Hosted Auth settings are separate from project SQL. Do not enable live server or publish until authentication and invitation security are verified.
+## Practice and progress
+
+`src/content.ts` defines draft exercises and stable IDs. `planner.ts` chooses placement, resumes a pending practice session, or builds a daily plan from FSRS, recent mistakes, saved words and skill estimates. `engine.ts` owns progress, review and streak rules. FSRS tracks each concept and modality independently.
+
+`session.ts` validates active sessions, cursor order and attempt IDs. In cloud mode the Edge Function verifies Auth and account status, computes the transition, and persists it with a revision compare-and-swap. The browser cannot write `learner_state` or claim the owner. See [database details](DATABASE.md).
+
+The browser and Edge share the pure TypeScript modules. `scripts/generate-edge-shared.mjs` produces Deno-compatible copies in `supabase/functions/_shared/`; `scripts/generate-seed.mjs` derives the draft SQL seed. `npm run check:generated` detects drift.
+
+## Hosted services
+
+- `zaban-api` serves authenticated practice, account and owner commands. Provider requests are server-only and budget-gated. See [AI integration](AI_INTEGRATION.md).
+- `reminders` is invoked by the hosted cron, checks learner-local time and daily progress, claims each device/day/slot, and sends VAPID Web Push. Subscription setup is per device.
+- Hosted Auth settings, Edge deployment and the Pages workflow are covered in the [deployment runbook](BETA_RUNBOOK.md). See [development status](DEVELOPMENT_STATUS.md) for verification boundaries and gaps.

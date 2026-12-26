@@ -1,5 +1,5 @@
-import React from 'react';
-import { BookOpen, Brain, Home, Route, User } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { BookOpen, Brain, ChevronDown, Home, Route, User } from 'lucide-react';
 import type { Modality } from './content';
 export const label: Record<Modality, string> = {
   script: 'Alphabet',
@@ -81,7 +81,7 @@ export function Button({
   disabled = false,
   secondary = false,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
   secondary?: boolean;
@@ -90,5 +90,17 @@ export function Button({
     <button className={secondary ? 'secondary' : 'primary'} onClick={onClick} disabled={disabled}>
       {children}
     </button>
+  );
+}
+
+export function ProfileSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="profile-section">
+      <summary>
+        {title}
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <div className="profile-section-body">{children}</div>
+    </details>
   );
 }

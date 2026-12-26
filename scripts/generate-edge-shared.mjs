@@ -1,9 +1,13 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
 const root = new URL('../', import.meta.url);
-const dst = new URL('supabase/functions/_shared/', root);
-mkdirSync(dst, { recursive: true });
-const pkg = JSON.parse(readFileSync(new URL('package-lock.json', root), 'utf8'));
-const fsrsVersion = pkg.packages['node_modules/ts-fsrs'].version;
+const destination = new URL('supabase/functions/_shared/', root);
+const check = process.argv.includes('--check');
+const lockfile = JSON.parse(readFileSync(new URL('package-lock.json', root), 'utf8'));
+const fsrsVersion = lockfile.packages['node_modules/ts-fsrs'].version;
+
+if (!check) mkdirSync(destination, { recursive: true });
+
 for (const name of [
   'engine',
   'content',
@@ -15,8 +19,16 @@ for (const name of [
   'feedback',
   'pronunciation',
 ]) {
-  let source = readFileSync(new URL('src/' + name + '.ts', root), 'utf8')
-    .replace(/from 'ts-fsrs'/g, "from 'npm:ts-fsrs@" + fsrsVersion + "'")
-    .replace(/from '\.\/(engine|content|planner|session|mini-lessons|pronunciation)'/g, "from './$1.ts'");
-  writeFileSync(new URL(name + '.ts', dst), source);
+  const source = readFileSync(new URL(`src/${name}.ts`, root), 'utf8')
+    .replace(/from 'ts-fsrs'/g, `from 'npm:ts-fsrs@${fsrsVersion}'`)
+    .replace(/from '\.\/([\w-]+)'/g, "from './$1.ts'");
+  const output = new URL(`${name}.ts`, destination);
+  if (check) {
+    if (!existsSync(output) || readFileSync(output, 'utf8') !== source) {
+      console.error(`Edge copy is out of date: supabase/functions/_shared/${name}.ts`);
+      process.exitCode = 1;
+    }
+  } else {
+    writeFileSync(output, source);
+  }
 }

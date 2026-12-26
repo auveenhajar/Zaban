@@ -1,9 +1,7 @@
 # Zaban · زبان
 
-Zaban is a private, adaptive Persian (Farsi) language-learning app. Its goal is simple: make daily
-practice effortless. One tap starts a session tailored to what you actually need — new material, due
-reviews, recently saved words, and the skills you're weakest in — without ever asking you to choose a
-method or a category.
+Zaban is an invitation-only Persian learning app for beginners and heritage speakers. One tap opens a
+practice session that adapts to each learner’s reading, writing, listening, and speaking skills.
 
 It's built for learners at any level: complete beginners, and heritage speakers who speak fluently but
 read and write with less confidence. The app never conflates recognizing a word with producing it, and
@@ -15,13 +13,13 @@ it treats conversational Tehrani and standard written Persian as equally valid.
   point for each, so fluent speakers aren't sent back to the alphabet.
 - **One button, one plan.** The primary action either starts placement, resumes your unfinished session
   at the exact next exercise, or builds today's personalized practice.
-- **Spaced repetition, done right.** Memory scheduling (FSRS) runs separately per skill and concept, so
+- **Modality-specific spaced repetition.** Memory scheduling (FSRS) runs separately per skill and concept, so
   reading, writing, listening, and speaking each progress on their own.
 - **Automatic recall.** Due reviews, past mistakes, and newly saved words resurface on their own.
 - **Independent skill tracking.** Reading, writing, spelling, listening, speaking, vocabulary, and
   register each have their own progress.
-- **Explore.** Graded Persian readings with a tap-to-define glossary and a personal vocabulary you can
-  practice later.
+- **Explore.** Levelled Persian readings and a vocabulary library that feeds daily practice. The local
+  preview also includes a tap-to-define glossary and a pasted-text reader.
 - **Progress you can feel.** Daily goals, streaks with streak freezes, XP, and gems.
 - **Mobile-first PWA.** Designed for the phone and installable to your home screen.
 
@@ -32,8 +30,8 @@ it treats conversational Tehrani and standard written Persian as equally valid.
 - **Modes:** a fully local preview for development (no backend required) and a cloud mode backed by
   Supabase.
 
-The learning engine is pure, deterministic TypeScript shared between the browser and the server, so the
-same logic grades and schedules practice in both places. The server is the source of truth for progress.
+The browser and server share deterministic practice and scheduling logic. Cloud progress is
+server-authoritative, and optional language feedback runs through the hosted API.
 
 ## Getting started
 
@@ -52,7 +50,8 @@ sample accounts and browser-local progress — no backend or credentials needed.
 ```bash
 npm test        # unit + SQL security tests
 npm run build   # type-check and production build
-npm run format  # format with Prettier
+npm run format:check
+npm run check:generated  # verify Edge copies and SQL seed
 
 # Browser tests (installs Chromium once)
 npx playwright install chromium
@@ -66,10 +65,11 @@ src/
   content.ts    curriculum and exercise definitions
   engine.ts     FSRS scheduling, grading, streaks, preferences
   planner.ts    the adaptive "what to practice next" logic
-  generate.ts   AI content-generation contract (prompt, schema, validation)
+  generate.ts   schema and validation for hosted lookup, readings and name prompts
   session.ts    server-authoritative session commands
   App.tsx       local preview UI
-  CloudApp.tsx  cloud (Supabase) UI
+  CloudApp.tsx  cloud session and learner UI
+  ManageLearners.tsx, PasswordResetRequest.tsx
   Runner.tsx    the exercise runner
   Onboarding.tsx, ui.tsx, cloud.ts, local.ts
 supabase/
@@ -81,13 +81,11 @@ e2e/            Playwright browser tests
 
 ## Documentation
 
-- `PRODUCT_SPEC.md` — product vision and learner journey
-- `ARCHITECTURE.md` — how the system is wired together
-- `CURRICULUM.md` — the learning path and skill map
-- `DATABASE.md` — data model and security model
-- `AI_INTEGRATION.md` — server-side AI content generation
-- `ROADMAP.md` / `DEV_ROADMAP.md` — direction and prioritized backlog
-- `PROJECT_STATUS.md` — current implementation state
+- [Development status](DEVELOPMENT_STATUS.md) — shipped features, limits, and next work
+- [Architecture](ARCHITECTURE.md) and [database](DATABASE.md) — runtime boundaries and state ownership
+- [Product specification](PRODUCT_SPEC.md) and [curriculum](CURRICULUM.md) — learning goals and planned scope
+- [AI integration](AI_INTEGRATION.md) and [deployment runbook](BETA_RUNBOOK.md) — hosted operations
+- [Rollout history](PROJECT_STATUS.md) and [contributor workflow](AGENTS.md)
 
 ## Access and privacy
 

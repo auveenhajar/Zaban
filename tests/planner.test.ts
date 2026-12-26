@@ -2,15 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { lessons, type Exercise } from '../src/content';
 import { fresh, record, reviewKey, type State, modalities } from '../src/engine';
 import { topicForExercise } from '../src/mini-lessons';
-import {
-  planDaily,
-  placementPlan,
-  placementScores,
-  beginPlan,
-  advancePlan,
-  skillEstimate,
-  savedWordExercise,
-} from '../src/planner';
+import { planDaily, placementScores, beginPlan, advancePlan, skillEstimate } from '../src/planner';
 const at = new Date('2026-12-25T19:00:00Z'),
   ex = lessons.flatMap((l) => l.exercises);
 const enrolled = (placement: State['placement'] = {}): State => ({ ...fresh(), onboarded: true, placement });

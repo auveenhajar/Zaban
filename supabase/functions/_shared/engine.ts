@@ -258,6 +258,3 @@ export function reminderSlot(
   const halfway = Math.floor((first + LAST_CALL_MINUTES) / 2);
   return minute === halfway ? 1 : null;
 }
-export function reserveBudget(used: number, reserved: number, estimate: number, limit: number) {
-  return Number.isFinite(estimate) && estimate > 0 && used + reserved + estimate <= limit;
-}

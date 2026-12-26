@@ -313,7 +313,9 @@ Deno.serve(async (req) => {
           try {
             new Intl.DateTimeFormat('en', { timeZone: body.timezone });
             initial.prefs.timezone = body.timezone;
-          } catch {}
+          } catch {
+            // Keep the default time zone when the client sends an invalid zone.
+          }
         }
         const { error: createError } = await admin
           .from('learner_state')

@@ -210,7 +210,6 @@ export function planDaily(s: State, now = new Date()): PlannedPractice {
     if (taken.length >= Math.ceil(limit * 0.45)) break;
     add(e, 'due');
   }
-  const dueKeys = new Set(dueItems.map(reviewKey));
   const failed = [...recent.values()]
     .filter((x) => !x.attempt.correct && s.attempts.length - 1 - x.index >= 2)
     .reverse();
