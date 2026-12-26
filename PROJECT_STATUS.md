@@ -11,6 +11,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - The shared runner removes the practice/category eyebrow, uses the same explicit task wording as the AI grader, shows full-width choice rows, and renders English and Persian feedback on separate lines. Persian examples and bilingual glosses are centered; English AI tips are left-aligned. The shared formatter works for existing pending exercises.
 - X checkpoints the current session and credits foreground practice time to the daily goal while keeping the next unanswered item available. Pause retries and finishing a resumed session do not count credited time again. Activity records use fractional minutes; the home dashboard displays tenths of a minute.
 - All 53 unit/SQL tests, 4 preview browser tests, builds, and both Edge typechecks passed. Mobile WebKit and Chromium with a mocked cloud API verified full-width choices, explicit prompt text, separate directions, pause and resume, and the existing listening/speaking/writing flow. No paid calls were made.
+- `zaban-api` and Pages run `52014732761` deployed `025e43f`. Mobile WebKit verified the updated production bundle; the hosted pause endpoint rejected unauthenticated access with 401. Authenticated pause and AI grading were verified with mocks, not a live learner account.
 
 ## Unknown answers and AI feedback coverage (2026-12-26)
 
