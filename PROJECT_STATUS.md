@@ -15,6 +15,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Mobile WebKit at 320px and 390px verified grouping, reactivation and copying both link types with
   mock data. A mocked Edge API run checked owner authorization, duplicate and disabled states, and
   selection of the correct link. Before rollout the one existing learner was active and confirmed.
+- Migration `20261226110000` and the updated API are live. Pages run `51930876564` published `a1ca31a`.
+  The hosted roster query returned both accounts, including exactly one owner row. All 39 unit/SQL
+  tests, 3 browser tests, the production build, and the API Deno check passed.
 
 ## Invitation confirmation and month picker (2026-12-26)
 
