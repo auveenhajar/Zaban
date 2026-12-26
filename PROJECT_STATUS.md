@@ -16,6 +16,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - 42 unit/SQL tests, 3 preview browser tests, the production build, and both Edge typechecks passed.
   Mobile WebKit and a mocked Edge API verified limit editing, full-width actions, automatic names,
   and preserving a cleared name. No paid calls were made in verification.
+- Migration `20261226120000` and the updated API are live. Pages run `51932474546` published
+  `21c84fb` on its second attempt after runner test timeouts. Hosted checks confirmed the $5 app cap
+  and $3 owner cap were unchanged, and no name request had yet been made in production.
 
 ## Learner reactivation and setup links (2026-12-26)
 
