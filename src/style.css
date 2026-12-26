@@ -1344,17 +1344,51 @@ body::before {
   background: #fdeeea;
   border-color: #e3b7ae;
 }
-.reader-choices {
+.reader-list {
   display: grid;
   gap: 10px;
-  margin: 12px 0;
+  margin: 4px 0;
 }
-.reader-choices .secondary {
-  justify-content: flex-start;
+.reader-item {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
 }
-.reader-view {
+.reader-item.open {
+  border-color: #a5b49b;
+}
+.reader-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-align: left;
+  background: #fff;
+}
+.reader-head > span:first-child {
+  flex: 1;
+}
+.reader-done {
+  color: #32834f;
+}
+.reader-head svg {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.reader-head svg.rot {
+  transform: rotate(90deg);
+}
+.reader-body {
+  padding: 0 16px 16px;
   display: grid;
   gap: 12px;
+}
+.reader-body .reading-text {
+  margin: 0;
 }
 .translation {
   background: #f5f6f1;

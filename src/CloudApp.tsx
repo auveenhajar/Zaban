@@ -87,8 +87,15 @@ export function CloudApp() {
     [inviteEmail, setInviteEmail] = useState(''),
     [inviteLink, setInviteLink] = useState(''),
     [people, setPeople] = useState<CloudProfile[]>([]),
-    [reading, setReading] = useState(''),
-    [revealed, setRevealed] = useState(false),
+    [openLevel, setOpenLevel] = useState(''),
+    [revealedByLevel, setRevealedByLevel] = useState<Record<string, boolean>>({}),
+    [readLog, setReadLog] = useState<{ day: string; levels: string[] }>(() => {
+      try {
+        const v = JSON.parse(localStorage.getItem('zaban-read') || '');
+        if (v && typeof v.day === 'string' && Array.isArray(v.levels)) return v;
+      } catch {}
+      return { day: '', levels: [] };
+    }),
     [adding, setAdding] = useState(false),
     [removing, setRemoving] = useState('');
   const userId = useRef<string | null>(null);
@@ -416,11 +423,22 @@ export function CloudApp() {
     minutes = s.activity[today] || 0;
   // A different short text per level each day.
   const dayIndex = Math.floor(Date.now() / 86400000);
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const readToday = readLog.day === todayLocal ? readLog.levels : [];
   const todaysReading = (level: string) => {
     const list = readings.filter((r) => r.level === level);
     return list[dayIndex % list.length];
   };
-  const selected = readings.find((r) => r.id === reading);
+  const markRead = (level: string) => {
+    const next = { day: todayLocal, levels: [...new Set([...readToday, level])] };
+    setReadLog(next);
+    try {
+      localStorage.setItem('zaban-read', JSON.stringify(next));
+    } catch {}
+  };
   if (runner)
     return (
       <>
@@ -605,7 +623,7 @@ export function CloudApp() {
                 {adding ? 'Adding…' : 'Add with AI'}
               </button>
             </form>
-            <h2>Your library</h2>
+            <h2>Your Library</h2>
             {s.words.length ? (
               s.words.map((w) => (
                 <div className="word-row" key={w.fa}>
@@ -636,37 +654,41 @@ export function CloudApp() {
           <>
             <h1>Read Persian</h1>
             <p className="muted">A short text for each level, refreshed every day.</p>
-            {!selected ? (
-              <div className="reader-choices">
-                {['Beginner', 'Intermediate', 'Advanced'].map((lvl) => (
-                  <Button
-                    key={lvl}
-                    secondary
-                    onClick={() => {
-                      setReading(todaysReading(lvl).id);
-                      setRevealed(false);
-                    }}
-                  >
-                    Read {lvl} Text
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <div className="panel reader-view">
-                <button className="text-button" onClick={() => setReading('')}>
-                  <ArrowLeft size={16} /> Back
-                </button>
-                <h2>{selected.en}</h2>
-                <p className="reading-text" dir="rtl" lang="fa">
-                  {selected.text}
-                </p>
-                {revealed ? (
-                  <p className="translation">{selected.translation}</p>
-                ) : (
-                  <Button onClick={() => setRevealed(true)}>Show English</Button>
-                )}
-              </div>
-            )}
+            <div className="reader-list">
+              {['Beginner', 'Intermediate', 'Advanced'].map((lvl) => {
+                const r = todaysReading(lvl);
+                const open = openLevel === lvl;
+                const done = readToday.includes(lvl);
+                return (
+                  <div className={`reader-item ${open ? 'open' : ''}`} key={lvl}>
+                    <button className="reader-head" onClick={() => setOpenLevel(open ? '' : lvl)}>
+                      <span>{lvl}</span>
+                      {done && <Check size={18} className="reader-done" />}
+                      <ChevronRight size={18} className={open ? 'rot' : ''} />
+                    </button>
+                    {open && (
+                      <div className="reader-body">
+                        <p className="reading-text" dir="rtl" lang="fa">
+                          {r.text}
+                        </p>
+                        {revealedByLevel[lvl] ? (
+                          <p className="translation">{r.translation}</p>
+                        ) : (
+                          <Button
+                            onClick={() => {
+                              setRevealedByLevel((x) => ({ ...x, [lvl]: true }));
+                              markRead(lvl);
+                            }}
+                          >
+                            Show English
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </>
         )}
         {tab === 'Profile' && (
@@ -954,7 +976,6 @@ export function CloudApp() {
             ))}
           </>
         )}
-        <footer />
       </main>
       <div className="bottom-nav">
         {nav

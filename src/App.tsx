@@ -1038,7 +1038,6 @@ export function App() {
             </div>
           </>
         )}
-        <footer />
       </main>
       <div className="bottom-nav">
         {nav.map(([n, I]) => (
