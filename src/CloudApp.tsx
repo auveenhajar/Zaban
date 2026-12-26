@@ -43,6 +43,8 @@ import {
   record,
   complete,
   streak,
+  isReminderTime,
+  LATEST_REMINDER_TIME,
   due,
   mastery,
   nextLesson,
@@ -100,9 +102,7 @@ export function CloudApp() {
     [removing, setRemoving] = useState(''),
     [pushSubscribed, setPushSubscribed] = useState<boolean | null>(null),
     [reminderOpen, setReminderOpen] = useState(false),
-    [timeDraft, setTimeDraft] = useState(''),
-    [f1Draft, setF1Draft] = useState(120),
-    [f2Draft, setF2Draft] = useState(240);
+    [timeDraft, setTimeDraft] = useState('');
   const userId = useRef<string | null>(null);
   const [passwordSetup, setPasswordSetup] = useState(
     () =>
@@ -248,12 +248,10 @@ export function CloudApp() {
       setError(String(e));
     }
   }
-  // Seed the reminder draft fields once the account loads.
+  // Legacy times at or after the cutoff need a new selection.
   useEffect(() => {
     if (!cloud) return;
-    setTimeDraft(cloud.state.prefs.time);
-    setF1Draft(cloud.state.prefs.follow1);
-    setF2Draft(cloud.state.prefs.follow2);
+    setTimeDraft(isReminderTime(cloud.state.prefs.time) ? cloud.state.prefs.time : '');
   }, [cloud?.profile.id]);
   // Detect whether this device already has a push subscription.
   useEffect(() => {
@@ -311,7 +309,7 @@ export function CloudApp() {
     setBusy(true);
     setError('');
     try {
-      await command({ action: 'reminders', time: timeDraft, follow1: f1Draft, follow2: f2Draft });
+      await command({ action: 'reminders', time: timeDraft });
     } catch (e) {
       setError(String(e));
     } finally {
@@ -475,9 +473,7 @@ export function CloudApp() {
       localStorage.setItem('zaban-read', JSON.stringify(next));
     } catch {}
   };
-  const timeTooLate = timeDraft > '23:30';
-  const reminderDirty =
-    timeDraft !== s.prefs.time || f1Draft !== s.prefs.follow1 || f2Draft !== s.prefs.follow2;
+  const validReminderTime = isReminderTime(timeDraft);
   if (runner)
     return (
       <>
@@ -818,16 +814,16 @@ export function CloudApp() {
                 <h2>Daily Reminders</h2>
                 {pushSubscribed && (
                   <p className="reminder-status">
-                    Notifications are on for this device. Reminder at {formatTime12(s.prefs.time)}.
+                    Notifications are on for this device.
+                    {isReminderTime(s.prefs.time)
+                      ? ` Reminder at ${formatTime12(s.prefs.time)}.`
+                      : ' Choose a new reminder time.'}
                   </p>
                 )}
               </div>
               {!pushSubscribed && !reminderOpen ? (
                 <>
-                  <p className="reminder-intro">
-                    Get a reminder at a time you choose — plus a final nudge at 11:30 PM if you haven't
-                    finished for the day.
-                  </p>
+                  <p className="reminder-intro">Get a reminder at a time you choose.</p>
                   <Button onClick={() => setReminderOpen(true)}>Enable notifications</Button>
                 </>
               ) : (
@@ -836,36 +832,17 @@ export function CloudApp() {
                     Reminder time
                     <input
                       type="time"
-                      max="23:30"
+                      max={LATEST_REMINDER_TIME}
                       value={timeDraft}
+                      aria-invalid={!!timeDraft && !validReminderTime}
                       onChange={(e) => setTimeDraft(e.target.value)}
                     />
                   </label>
-                  {timeTooLate && <p className="error">Reminders can't be set later than 11:30 PM.</p>}
-                  <label>
-                    First follow-up (minutes later)
-                    <input
-                      type="number"
-                      min={15}
-                      max={720}
-                      value={f1Draft}
-                      onChange={(e) => setF1Draft(Number(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    Second follow-up (minutes later)
-                    <input
-                      type="number"
-                      min={16}
-                      max={1440}
-                      value={f2Draft}
-                      onChange={(e) => setF2Draft(Number(e.target.value))}
-                    />
-                  </label>
+                  {timeDraft && !validReminderTime && <p className="error">Choose 11:29 PM or earlier.</p>}
                   {pushSubscribed ? (
                     <div className="button-row">
                       <Button
-                        disabled={busy || timeTooLate || !reminderDirty}
+                        disabled={busy || !validReminderTime || timeDraft === s.prefs.time}
                         onClick={() => void saveReminders()}
                       >
                         Save
@@ -876,7 +853,7 @@ export function CloudApp() {
                     </div>
                   ) : (
                     <Button
-                      disabled={busy || timeTooLate}
+                      disabled={busy || !validReminderTime}
                       onClick={() => {
                         void (async () => {
                           const ok = await enablePush();

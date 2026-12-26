@@ -1239,6 +1239,9 @@ select {
 .reminder-status {
   color: var(--muted);
 }
+.reminder-intro {
+  margin-bottom: 8px;
+}
 .reminder-status {
   margin-top: 4px;
   font-size: 0.85rem;

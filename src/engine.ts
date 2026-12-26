@@ -27,10 +27,6 @@ export type Prefs = {
   timezone: string;
   reminders: boolean;
   time: string;
-  follow1: number;
-  follow2: number;
-  quietStart: string;
-  quietEnd: string;
   faName?: string;
 };
 export type State = {
@@ -69,10 +65,6 @@ export const fresh = (): State => ({
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     reminders: false,
     time: '17:00',
-    follow1: 120,
-    follow2: 240,
-    quietStart: '22:00',
-    quietEnd: '07:00',
   },
   placement: {},
   onboarded: false,
@@ -228,28 +220,34 @@ const mins = (t: string) => {
   const [h, m] = t.split(':').map(Number);
   return h * 60 + m;
 };
-// 23:30 local — the standard "last call" reminder and the hard cutoff for the day.
-export const LAST_CALL_MINUTES = 23 * 60 + 30;
+export const LATEST_REMINDER_TIME = '23:29';
+const LAST_CALL_MINUTES = mins(LATEST_REMINDER_TIME) + 1;
+export function isReminderTime(time: unknown): time is string {
+  return typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) && time <= LATEST_REMINDER_TIME;
+}
+
+// An active device subscription is required by the sender for every slot.
 export function reminderSlot(
-  p: Prefs,
+  p: Pick<Prefs, 'goal' | 'time' | 'timezone'>,
   now: Date,
   activityMinutes: number,
-  already: number[] = [],
 ): number | null {
-  if (!p.reminders || activityMinutes >= p.goal) return null;
+  if (activityMinutes >= p.goal) return null;
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: p.timezone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(now);
-  const m = mins(parts);
-  // A standard last-call for everyone who has not finished their daily practice.
-  if (m >= LAST_CALL_MINUTES && m < LAST_CALL_MINUTES + 5 && !already.includes(3)) return 3;
-  // Personal reminders are clamped so they never run past the last call or into the next day.
-  const times = [mins(p.time), mins(p.time) + p.follow1, mins(p.time) + p.follow2];
-  const i = times.findIndex((t, i) => t < LAST_CALL_MINUTES && m >= t && m < t + 5 && !already.includes(i));
-  return i < 0 ? null : i;
+  const minute = mins(parts);
+  if (minute === LAST_CALL_MINUTES) return 3;
+  // A legacy time at or past the cutoff still gets the last call.
+  if (minute > LAST_CALL_MINUTES || !isReminderTime(p.time)) return null;
+  const first = mins(p.time);
+  if (minute === first) return 0;
+  // Round down to a cron minute. At 23:29 the midpoint coincides with the first slot.
+  const halfway = Math.floor((first + LAST_CALL_MINUTES) / 2);
+  return minute === halfway ? 1 : null;
 }
 export function reserveBudget(used: number, reserved: number, estimate: number, limit: number) {
   return Number.isFinite(estimate) && estimate > 0 && used + reserved + estimate <= limit;

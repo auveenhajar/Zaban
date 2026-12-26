@@ -44,6 +44,8 @@ import {
   complete,
   streak,
   qualified,
+  isReminderTime,
+  LATEST_REMINDER_TIME,
   due,
   mastery,
   nextLesson,
@@ -864,43 +866,14 @@ export function App() {
                 Enable reminder preference
               </label>
               <label>
-                First reminder
-                <input type="time" value={s.prefs.time} onChange={(e) => prefs({ time: e.target.value })} />
-              </label>
-              <label>
-                First follow-up (minutes later)
-                <input
-                  type="number"
-                  min="15"
-                  max="720"
-                  value={s.prefs.follow1}
-                  onChange={(e) => prefs({ follow1: Number(e.target.value) })}
-                />
-              </label>
-              <label>
-                Final follow-up (minutes later)
-                <input
-                  type="number"
-                  min={s.prefs.follow1 + 1}
-                  max="1000"
-                  value={s.prefs.follow2}
-                  onChange={(e) => prefs({ follow2: Number(e.target.value) })}
-                />
-              </label>
-              <label>
-                Quiet hours start
+                Reminder time
                 <input
                   type="time"
-                  value={s.prefs.quietStart}
-                  onChange={(e) => prefs({ quietStart: e.target.value })}
-                />
-              </label>
-              <label>
-                Quiet hours end
-                <input
-                  type="time"
-                  value={s.prefs.quietEnd}
-                  onChange={(e) => prefs({ quietEnd: e.target.value })}
+                  max={LATEST_REMINDER_TIME}
+                  value={isReminderTime(s.prefs.time) ? s.prefs.time : ''}
+                  onChange={(e) => {
+                    if (isReminderTime(e.target.value)) prefs({ time: e.target.value });
+                  }}
                 />
               </label>
               <div className="notice">

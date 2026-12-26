@@ -75,19 +75,35 @@ describe('learning engine', () => {
     const p = { ...fresh().prefs, timezone: 'America/Los_Angeles', reminders: true, time: '17:00', goal: 20 };
     const t = new Date('2026-12-26T01:01:00Z');
     expect(dateKey(t, p.timezone)).toBe('2026-12-25');
-    expect(reminderSlot(p, t, 0)).toBe(0);
+    expect(reminderSlot(p, new Date('2026-12-26T01:00:00Z'), 0)).toBe(0);
+    expect(reminderSlot(p, t, 0)).toBeNull();
     expect(reminderSlot(p, t, 20)).toBeNull();
-    expect(reminderSlot(p, t, 0, [0])).toBeNull();
   });
-  it('sends a standard 11:30 PM last call and never runs past it', () => {
-    const p = { ...fresh().prefs, timezone: 'UTC', reminders: true, time: '23:00', goal: 20 };
-    expect(reminderSlot(p, new Date('2026-12-25T23:30:00Z'), 0)).toBe(3);
-    // A follow-up that would cross the cutoff simply never fires.
-    expect(
-      reminderSlot({ ...p, time: '23:20', follow1: 60, follow2: 120 }, new Date('2026-12-26T00:30:00Z'), 0),
-    ).toBeNull();
-    // No last call once the goal is met.
-    expect(reminderSlot(p, new Date('2026-12-25T23:30:00Z'), 20)).toBeNull();
+  it.each([
+    ['19:00', '21:15'],
+    ['21:30', '22:30'],
+    ['21:31', '22:30'],
+  ])('schedules %s and its midpoint %s only before the daily goal is met', (time, halfway) => {
+    const prefs = { ...fresh().prefs, timezone: 'UTC', time, goal: 20 };
+    for (const [slot, at] of [
+      [0, time],
+      [1, halfway],
+      [3, '23:30'],
+    ] as const) {
+      const now = new Date(`2026-12-25T${at}:00Z`);
+      expect(reminderSlot(prefs, now, 19)).toBe(slot);
+      expect(reminderSlot(prefs, now, 20)).toBeNull();
+    }
+  });
+  it('never overlaps the last call or sends after it, even with legacy times', () => {
+    const prefs = { ...fresh().prefs, timezone: 'UTC', time: '23:29' };
+    const at = (time: string) => new Date(`2026-12-25T${time}:00Z`);
+    expect(reminderSlot(prefs, at('23:28'), 0)).toBeNull();
+    expect(reminderSlot(prefs, at('23:29'), 0)).toBe(0);
+    expect(reminderSlot(prefs, at('23:30'), 0)).toBe(3);
+    expect(reminderSlot(prefs, at('23:31'), 0)).toBeNull();
+    expect(reminderSlot({ ...prefs, time: '23:30' }, at('23:30'), 0)).toBe(3);
+    expect(reminderSlot({ ...prefs, time: '23:31' }, at('23:31'), 0)).toBeNull();
   });
   it('fails budget reservation if over limit or malformed', () => {
     expect(reserveBudget(100, 20, 10, 130)).toBe(true);

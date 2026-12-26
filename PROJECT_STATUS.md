@@ -1,9 +1,22 @@
 # Zaban project status
 
-Last verified: 2026-12-25 (this session). Owner: auveenhajar. Supabase project: `fgqbwgjnobwxeuijjqkd` (Zaban, us-west-2).
+Last verified: 2026-12-26. Owner: auveenhajar. Supabase project: `fgqbwgjnobwxeuijjqkd` (Zaban, us-west-2).
 This is the handoff document. **Update it after every significant milestone** so the next agent can resume.
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
+
+## Daily Reminders schedule update (2026-12-26)
+
+- Profile exposes one daily reminder time, capped at 11:29 PM. Subscribed devices get that reminder,
+  a halfway reminder (rounded down to the minute), and a fixed 11:30 PM local last call. At 11:29 PM
+  there is no distinct midpoint; legacy times at or after 11:30 PM get only the last call until changed.
+- The sender checks the learner's daily goal again before dispatch and claims each device/day/slot
+  before sending. The existing notification history key and slot constraint were verified on hosted
+  Supabase; this change needs no migration. Production rollout is pending approval to deploy
+  `reminders` alongside `zaban-api` and the Pages build.
+- Verification: 43 unit/SQL tests, the production build, 3 Playwright preview tests, and Deno checks
+  for both functions passed. Mobile WebKit verified the 320px setup and 390px saved states with
+  mocked cloud and push responses, including replacement of a legacy 11:30 PM time.
 
 ## Recent changes (2026-12-25)
 

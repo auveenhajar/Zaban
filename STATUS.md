@@ -59,3 +59,8 @@ This section supersedes earlier contradictory milestone status.
 
 - Cloud Profile: the time field fits inside the card, with a more compact heading and enabled status. The inline iPhone installation note was removed.
 - Verification: 39 unit/SQL tests, production build, and 3 Playwright preview tests passed. Both cloud reminder states were checked at 320px and 390px in WebKit with mocked cloud and push responses.
+
+## Daily Reminders scheduling update — 2026-12-26
+
+- One configurable reminder time, limited to 11:29 PM or earlier. The sender schedules an automatic midpoint and an 11:30 PM last call for subscribed devices, and suppresses all three once the daily goal is met.
+- 43 unit/SQL tests, 3 Playwright preview tests, mobile WebKit UI checks with mocked cloud/push responses, the production build, and both Edge Function typechecks passed. Production rollout pending.

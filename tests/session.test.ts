@@ -57,4 +57,13 @@ describe('server adaptive session contract', () => {
   it('prevents a browser from sending a state replacement or changing role', () => {
     expect(() => mutateSession(fresh(), { action: 'set_state', role: 'admin' } as never, now)).toThrow();
   });
+  it('accepts only valid daily reminder times before the last call', () => {
+    const state = fresh();
+    expect(mutateSession(state, { action: 'reminders', time: '23:29' }, now).prefs.time).toBe('23:29');
+    for (const time of ['23:30', '23:31', '24:00', '7:00', '']) {
+      expect(() => mutateSession(state, { action: 'reminders', time }, now)).toThrow(
+        'Choose 11:29 PM or earlier.',
+      );
+    }
+  });
 });

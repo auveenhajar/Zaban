@@ -1,5 +1,5 @@
 import { lessons } from './content';
-import { complete, dateKey, matches, record, type State } from './engine';
+import { complete, dateKey, isReminderTime, matches, record, type State } from './engine';
 import { advancePlan, beginPlan, planDaily, placementScores, type Result } from './planner';
 export type SessionCommand =
   | { action: 'start'; session_id: string }
@@ -20,15 +20,7 @@ export type SessionCommand =
   | { action: 'word_remove'; fa: string }
   | { action: 'goal'; minutes: number }
   | { action: 'name'; faName: string }
-  | {
-      action: 'reminders';
-      reminders?: boolean;
-      time?: string;
-      follow1?: number;
-      follow2?: number;
-      quietStart?: string;
-      quietEnd?: string;
-    }
+  | { action: 'reminders'; time: string }
   | { action: 'flag'; exercise_id: string }
   | { action: 'freeze' };
 export class SessionError extends Error {}
@@ -134,22 +126,8 @@ export function mutateSession(s: State, c: SessionCommand, now = new Date()): St
       return { ...s, prefs: { ...s.prefs, faName: faName || undefined } };
     }
     case 'reminders': {
-      const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
-      const p = { ...s.prefs };
-      if (typeof c.reminders === 'boolean') p.reminders = c.reminders;
-      if (typeof c.time === 'string' && clock.test(c.time) && c.time <= '23:30') p.time = c.time;
-      if (typeof c.follow1 === 'number' && Number.isInteger(c.follow1) && c.follow1 >= 15 && c.follow1 <= 720)
-        p.follow1 = c.follow1;
-      if (
-        typeof c.follow2 === 'number' &&
-        Number.isInteger(c.follow2) &&
-        c.follow2 > p.follow1 &&
-        c.follow2 <= 1440
-      )
-        p.follow2 = c.follow2;
-      if (typeof c.quietStart === 'string' && clock.test(c.quietStart)) p.quietStart = c.quietStart;
-      if (typeof c.quietEnd === 'string' && clock.test(c.quietEnd)) p.quietEnd = c.quietEnd;
-      return { ...s, prefs: p };
+      if (!isReminderTime(c.time)) throw new SessionError('Choose 11:29 PM or earlier.');
+      return { ...s, prefs: { ...s.prefs, time: c.time } };
     }
     case 'flag': {
       if (
