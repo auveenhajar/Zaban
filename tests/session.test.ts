@@ -6,6 +6,44 @@ const session = '12345678-1234-4234-8234-123456789012',
   attempt = '12345678-1234-4234-8234-123456789013',
   now = new Date('2026-12-25T19:00:00Z');
 describe('server adaptive session contract', () => {
+  it('credits paused time once and finishes the resumed session without double counting', () => {
+    const initial = fresh();
+    initial.prefs.timezone = 'UTC';
+    let s = mutateSession(initial, { action: 'start', session_id: session }, now);
+    const e = s.pendingSession!.exercises[0];
+    s.pendingSession!.exercises = [e];
+    const pause = { action: 'pause' as const, session_id: session, cursor: 0, total_elapsed_ms: 30000 };
+    s = mutateSession(s, pause, now);
+    expect(s.activity['2026-12-25']).toBe(0.5);
+    expect(s.pendingSession?.cursor).toBe(0);
+    expect(s.gems).toBe(0);
+    expect(mutateSession(s, pause, now)).toBe(s);
+    s = mutateSession(
+      s,
+      {
+        action: 'answer',
+        session_id: session,
+        exercise_id: e.id,
+        attempt_id: attempt,
+        response: e.answers[0],
+        elapsed_ms: 45000,
+        total_elapsed_ms: 45000,
+      },
+      now,
+    );
+    expect(s.pendingSession?.elapsedMs).toBe(45000);
+    expect(s.pendingSession?.cursor).toBe(1);
+    expect(mutateSession(s, pause, now)).toBe(s);
+    s = mutateSession(s, { action: 'finish', session_id: session }, now);
+    expect(s.activity['2026-12-25']).toBe(0.75);
+    expect(s.gems).toBe(5);
+  });
+  it('charges 500 gems for new streak freezes and keeps the existing inventory cap', () => {
+    expect(() => mutateSession({ ...fresh(), gems: 499 }, { action: 'freeze' }, now)).toThrow();
+    const purchased = mutateSession({ ...fresh(), gems: 500 }, { action: 'freeze' }, now);
+    expect(purchased).toMatchObject({ gems: 0, freezes: 3 });
+    expect(() => mutateSession({ ...purchased, gems: 500 }, { action: 'freeze' }, now)).toThrow();
+  });
   it('starts placement once and resumes the same cursor', () => {
     const s = mutateSession(fresh(), { action: 'start', session_id: session }, now);
     expect(s.pendingSession?.assessment).toBe(true);

@@ -284,6 +284,7 @@ Deno.serve(async (req) => {
       [
         'start',
         'answer',
+        'pause',
         'audio',
         'finish',
         'word',
@@ -433,7 +434,7 @@ Deno.serve(async (req) => {
         .select('state,revision')
         .maybeSingle();
       // Reuse the provider verdict when an unrelated state update wins the first write.
-      if (!writeError && !saved && evaluation) {
+      if (!writeError && !saved && (evaluation || action === 'pause')) {
         const { data: latest } = await admin
           .from('learner_state')
           .select('state,revision')

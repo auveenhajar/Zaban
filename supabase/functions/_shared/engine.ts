@@ -140,6 +140,13 @@ export function record(
 type StreakState = Pick<State, 'activity' | 'frozen'> & { prefs: Pick<Prefs, 'goal' | 'timezone'> };
 export const qualified = (s: Pick<StreakState, 'activity' | 'prefs'>, day: string) =>
   (s.activity[day] || 0) >= s.prefs.goal;
+export const streakFreezeCost = 500;
+export function creditPracticeTime(s: State, elapsedMs: number, now = new Date()): State {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return s;
+  const day = dateKey(now, s.prefs.timezone);
+  const totalMs = Math.round((s.activity[day] || 0) * 60000) + Math.round(elapsedMs);
+  return { ...s, activity: { ...s.activity, [day]: totalMs / 60000 } };
+}
 export function complete(
   s: State,
   lessonId: string,
@@ -166,10 +173,9 @@ export function complete(
     }
   }
   return {
-    ...s,
+    ...creditPracticeTime(s, minutes * 60000, now),
     sessions: { ...s.sessions, [sessionId]: today },
     completed: [...new Set([...s.completed, lessonId])],
-    activity: { ...s.activity, [today]: (s.activity[today] || 0) + Math.max(1, Math.round(minutes)) },
     freezes,
     frozen,
     gems: s.gems + 5,

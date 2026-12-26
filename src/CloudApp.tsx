@@ -43,6 +43,7 @@ import {
   fresh,
   record,
   complete,
+  streakFreezeCost,
   streak,
   isReminderTime,
   LATEST_REMINDER_TIME,
@@ -71,7 +72,18 @@ import { initialAuthLink, supabase, cloudCall, type CloudState } from './cloud';
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button, urlBase64ToUint8Array, isInstalled, formatTime12 } from './ui';
+import {
+  label,
+  nav,
+  id,
+  fa,
+  say,
+  Button,
+  urlBase64ToUint8Array,
+  isInstalled,
+  formatTime12,
+  formatPracticeMinutes,
+} from './ui';
 
 const forgotPasswordHash = '#forgot-password';
 const forgotPasswordLink = (
@@ -1066,9 +1078,14 @@ export function CloudApp() {
         <Runner
           key={runner.sessionId}
           data={runner}
-          onClose={() => {
+          onClose={async (sessionId, cursor, totalElapsedMs) => {
+            await command({
+              action: 'pause',
+              session_id: sessionId,
+              cursor,
+              total_elapsed_ms: totalElapsedMs,
+            });
             setRunner(null);
-            void refresh();
           }}
           loadAudio={async (e) => {
             const blob = await cloudCall<Blob>({
@@ -1090,6 +1107,7 @@ export function CloudApp() {
               revealed: meta.revealed,
               played: meta.played,
               elapsed_ms: elapsed,
+              total_elapsed_ms: meta.totalElapsedMs,
             };
             let body: typeof answer | FormData = answer;
             if (meta.recording) {
@@ -1098,11 +1116,10 @@ export function CloudApp() {
               body.set('recording', meta.recording);
             }
             const next = await command(body);
-            const saved = next.state.pendingSession?.results?.find(
-              (result) => result.attemptId === attemptId,
-            );
+            const pending = next.state.pendingSession;
+            const saved = pending?.results?.find((result) => result.attemptId === attemptId);
             if (!saved) throw new Error('Progress changed on another device. Close and resume this session.');
-            return saved;
+            return { result: saved, elapsedMs: pending?.elapsedMs ?? meta.totalElapsedMs };
           }}
           onFlag={(e) => {
             void command({ action: 'flag', exercise_id: e.id }).catch((err) => setError(String(err)));
@@ -1203,7 +1220,7 @@ export function CloudApp() {
               <div>
                 <p className="eyebrow">DAILY GOAL</p>
                 <h2>
-                  {minutes} / {s.prefs.goal} min
+                  {formatPracticeMinutes(minutes)} / {s.prefs.goal} min
                 </h2>
                 <div className="bar">
                   <i style={{ width: Math.min(100, (minutes / s.prefs.goal) * 100) + '%' }} />
@@ -1429,7 +1446,7 @@ export function CloudApp() {
                   <strong>+1 Streak Freeze</strong>
                 </div>
                 <Button
-                  disabled={busy || s.freezes >= 3 || s.gems < 25}
+                  disabled={busy || s.freezes >= 3 || s.gems < streakFreezeCost}
                   onClick={() => {
                     setBusy(true);
                     setError('');
@@ -1438,7 +1455,7 @@ export function CloudApp() {
                       .finally(() => setBusy(false));
                   }}
                 >
-                  25 gems
+                  {streakFreezeCost} gems
                 </Button>
               </div>
               <p className="freeze-inventory" role="status">

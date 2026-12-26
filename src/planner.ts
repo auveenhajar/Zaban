@@ -22,6 +22,7 @@ export type PlannedPractice = {
   cursor?: number;
   results?: Result[];
   elapsedMs?: number;
+  creditedMs?: number;
   createdDay?: string;
   reasons?: Record<string, 'placement' | 'due' | 'saved' | 'weak' | 'new' | 'maintenance'>;
 };

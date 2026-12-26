@@ -19,6 +19,9 @@ export const nav = [
   ['Profile', User],
 ] as const;
 export const id = () => crypto.randomUUID();
+export function formatPracticeMinutes(minutes: number) {
+  return minutes > 0 && minutes < 0.1 ? '<0.1' : String(Math.floor(minutes * 10) / 10);
+}
 export function formatTime12(t: string): string {
   const [h, m] = t.split(':').map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return t;

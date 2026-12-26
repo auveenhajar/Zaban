@@ -1,10 +1,52 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, Flag, Mic, Square, Volume2, X } from 'lucide-react';
-import type { Exercise } from './content';
+import { exercisePrompt, type Exercise } from './content';
 import { matches } from './engine';
+import { feedbackLines } from './feedback';
 import type { PlannedPractice, Result } from './planner';
 import { recordingSampleRate, recordingSeconds, recordingWave } from './practice-audio';
-import { Button, fa, id, label, say } from './ui';
+import { Button, fa, id, say } from './ui';
+
+function FeedbackText({ text, example = false }: { text: string; example?: boolean }) {
+  return feedbackLines(text).map((line, index) => (
+    <p
+      key={index}
+      className={example ? 'feedback-example' : line.persian ? 'feedback-centered' : undefined}
+      dir={line.persian ? 'rtl' : 'ltr'}
+      lang={line.persian ? 'fa' : 'en'}
+    >
+      {line.text}
+    </p>
+  ));
+}
+
+function AnswerKey({ exercise, shownExample }: { exercise: Exercise; shownExample?: string }) {
+  const key = (value: string) => value.toLowerCase().replace(/[.!?؟]+$/, '');
+  const alreadyShown = new Set(feedbackLines(shownExample ?? '').map((line) => key(line.text)));
+  const notes = feedbackLines(exercise.explanation).filter((line) => !alreadyShown.has(key(line.text)));
+  const examples = exercise.answers
+    .flatMap(feedbackLines)
+    .filter((line) => !alreadyShown.has(key(line.text)));
+  const exampleKeys = new Set(examples.map((line) => key(line.text)));
+  const shown = new Set(notes.map((line) => key(line.text)));
+  const bilingual = notes.some((line) => line.persian) && notes.some((line) => !line.persian);
+  return [...notes, ...examples.filter((line) => !shown.has(key(line.text)))].map((line, index) => (
+    <p
+      key={index}
+      dir={line.persian ? 'rtl' : 'ltr'}
+      lang={line.persian ? 'fa' : 'en'}
+      className={
+        exampleKeys.has(key(line.text))
+          ? 'feedback-example'
+          : bilingual || line.persian || !!exercise.audio
+            ? 'feedback-centered'
+            : undefined
+      }
+    >
+      {line.text}
+    </p>
+  ));
+}
 
 export function Runner({
   data,
@@ -15,7 +57,7 @@ export function Runner({
   loadAudio,
 }: {
   data: PlannedPractice;
-  onClose: () => void;
+  onClose: (sessionId: string, cursor: number, totalElapsedMs: number) => void | Promise<void>;
   onAttempt: (
     e: Exercise,
     a: string,
@@ -24,8 +66,15 @@ export function Runner({
     id: string,
     result: Result,
     elapsedMs: number,
-    meta: { skip: boolean; unknown?: boolean; revealed: boolean; played: boolean; recording?: Blob },
-  ) => void | Promise<Result | void>;
+    meta: {
+      skip: boolean;
+      unknown?: boolean;
+      revealed: boolean;
+      played: boolean;
+      recording?: Blob;
+      totalElapsedMs: number;
+    },
+  ) => void | Promise<{ result: Result; elapsedMs: number } | void>;
   onFlag: (e: Exercise) => void;
   onFinish: (session: string, min: number, results: Result[], keepLearning: boolean) => void;
   loadAudio?: (e: Exercise) => Promise<Blob>;
@@ -45,7 +94,8 @@ export function Runner({
   const attempt = useRef(id());
   const results = useRef<Result[]>([...(data.results || [])]);
   const elapsed = useRef(data.elapsedMs || 0);
-  const itemStart = useRef(Date.now());
+  const foregroundStart = useRef<number | null>(document.hidden ? null : performance.now());
+  const foregroundMs = useRef(0);
   const inFlight = useRef(false);
   const active = useRef(false);
   const player = useRef<HTMLAudioElement>(null);
@@ -62,8 +112,15 @@ export function Runner({
   }, [i]);
   useEffect(() => {
     active.current = true;
+    const visibility = () => {
+      if (foregroundStart.current !== null)
+        foregroundMs.current += performance.now() - foregroundStart.current;
+      foregroundStart.current = document.hidden ? null : performance.now();
+    };
+    document.addEventListener('visibilitychange', visibility);
     return () => {
       active.current = false;
+      document.removeEventListener('visibilitychange', visibility);
       clearTimeout(timer.current);
       recorder.current?.stream.getTracks().forEach((track) => track.stop());
       if (speechUrl.current) URL.revokeObjectURL(speechUrl.current);
@@ -76,6 +133,26 @@ export function Runner({
     },
     [replay],
   );
+
+  function itemDuration() {
+    const visible = foregroundStart.current === null ? 0 : performance.now() - foregroundStart.current;
+    return Math.round(Math.max(0, Math.min(120000, foregroundMs.current + visible)));
+  }
+
+  async function close() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setMessage('');
+    try {
+      await onClose(session.current, i + (grade ? 1 : 0), elapsed.current + (grade ? 0 : itemDuration()));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save your time. Tap X to try again.');
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
 
   async function submit({
     skip = false,
@@ -94,7 +171,7 @@ export function Runner({
       selfRated: self !== undefined,
       unknown,
     };
-    const duration = Math.max(0, Math.min(120000, Date.now() - itemStart.current));
+    const duration = itemDuration();
     inFlight.current = true;
     setSaving(true);
     setMessage('');
@@ -113,10 +190,11 @@ export function Runner({
           revealed,
           played: heard,
           recording: online && !skip && !unknown ? recording : undefined,
+          totalElapsedMs: elapsed.current + duration,
         },
       );
-      const result = saved ?? local;
-      elapsed.current += duration;
+      const result = saved?.result ?? local;
+      elapsed.current = saved?.elapsedMs ?? elapsed.current + duration;
       results.current.push(result);
       setGrade(result);
       setRecording(undefined);
@@ -241,7 +319,8 @@ export function Runner({
     setMessage('');
     setReplay(undefined);
     setHeard(false);
-    itemStart.current = Date.now();
+    foregroundMs.current = 0;
+    foregroundStart.current = document.hidden ? null : performance.now();
     attempt.current = id();
   }
   function finish(keep: boolean) {
@@ -278,12 +357,11 @@ export function Runner({
         </div>
       </div>
     );
-  const reason = data.reasons?.[e.id];
   const busy = saving || audioLoading || mic !== 'idle';
   return (
     <div className="runner" dir="ltr">
       <div className="runner-top">
-        <button aria-label="Close lesson" disabled={saving} onClick={onClose}>
+        <button aria-label="Close lesson" disabled={saving} onClick={close}>
           <X />
         </button>
         <div
@@ -301,11 +379,7 @@ export function Runner({
         </span>
       </div>
       <div className="exercise-card" key={i}>
-        <p className="eyebrow">
-          {data.title} · {label[e.skill]}
-          {reason === 'due' || reason === 'weak' || reason === 'saved' ? ' · RECALL' : ''}
-        </p>
-        <h1 dir="auto">{e.prompt}</h1>
+        <h1 dir="auto">{exercisePrompt(e)}</h1>
         {e.persian && (
           <div className="prompt-persian" lang="fa" dir="auto">
             {e.persian}
@@ -331,6 +405,7 @@ export function Runner({
                 className={answer === c ? 'chosen' : ''}
                 key={c}
                 onClick={() => setAnswer(c)}
+                aria-pressed={answer === c}
                 disabled={saving || !!grade}
                 dir="auto"
               >
@@ -376,7 +451,7 @@ export function Runner({
                 </Button>
                 {revealed && !grade && (
                   <div className="feedback">
-                    <div dir="auto">{e.answers.join(' / ') || e.explanation}</div>
+                    <AnswerKey exercise={e} />
                     <div className="inline-form">
                       <Button onClick={() => submit({ self: true })} disabled={busy}>
                         I recalled it
@@ -417,23 +492,16 @@ export function Runner({
                     : 'Keep practicing'}
             </strong>
             {grade.transcript && (
-              <p>
-                Heard: <bdi lang="fa">{grade.transcript}</bdi>
-              </p>
-            )}
-            {grade.feedback && (
-              <p dir="ltr" lang="en">
-                {grade.feedback}
-              </p>
+              <>
+                <p>Heard:</p>
+                <FeedbackText text={grade.transcript} example />
+              </>
             )}
             {online && grade.feedback && <small>AI feedback</small>}
+            {grade.feedback && <FeedbackText text={grade.feedback} />}
+            {grade.example && <FeedbackText text={grade.example} example />}
             {grade.unknown && grade.assessed !== false && <small>We’ll bring this back for review.</small>}
-            <p dir="auto">{e.explanation}</p>
-            {(grade.example ? [grade.example] : e.answers).map((example) => (
-              <div className="feedback-example" dir="auto" key={example}>
-                {example}
-              </div>
-            ))}
+            <AnswerKey exercise={e} shownExample={grade.example} />
             {!grade.correct && !grade.unknown && e.kind === 'type' && !online && (
               <small>Preview checks known answers only.</small>
             )}

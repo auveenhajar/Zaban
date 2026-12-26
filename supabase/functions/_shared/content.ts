@@ -22,6 +22,37 @@ export type Lesson = {
   skill: Modality;
   exercises: Exercise[];
 };
+
+export function englishQuotePunctuation(text: string) {
+  const inside = (phrase: string, punctuation: string) => (/[.!?…]$/.test(phrase) ? '' : punctuation);
+  return text
+    .replace(
+      /(“[^”\n]*|"[^"\n]*|‘[^’\n]*)([”"’])([.,])/g,
+      (_match, phrase: string, quote: string, punctuation: string) =>
+        phrase + inside(phrase, punctuation) + quote,
+    )
+    .replace(
+      /(^|[\s(])'([^'\n]+)'([.,])/g,
+      (_match, prefix: string, phrase: string, punctuation: string) =>
+        `${prefix}'${phrase}${inside(phrase, punctuation)}'`,
+    );
+}
+
+// Interpret the same saved exercise consistently in the runner and the grader.
+export function exercisePrompt(e: Exercise) {
+  const prompt = englishQuotePunctuation(e.prompt);
+  if (e.kind === 'speak' && !/\bPersian\b/i.test(prompt)) return `In Persian: ${prompt}`;
+  if (e.kind !== 'type' || e.choices?.length || e.audio || e.persian || e.skill === 'script') return prompt;
+  if (/\bin (?:standard |conversational )?Persian\b/i.test(prompt)) return prompt;
+  if (/^Write the word for /i.test(prompt))
+    return prompt.replace(/^Write the word for /i, 'Write in Persian: ');
+  if (/^Write [“"]/i.test(prompt)) return prompt.replace(/^Write /i, 'Write in Persian: ');
+  return /^(?:write|type|translate|rewrite|complete|fill|answer|respond|spell|convert|give|use)\b/i.test(
+    prompt,
+  )
+    ? prompt
+    : `Translate into Persian: ${prompt}`;
+}
 const lessons: Lesson[] = [];
 function make(
   title: string,
@@ -244,7 +275,7 @@ make('Text messages', 'Write to friends and family', 3, 'writing', [
   type(
     'greet',
     'Hello, how are you?',
-    ['سلام خوبی', 'سلام حال شما چطور است', 'سلام حالت چطوره'],
+    ['سلام خوبی', 'سلام چطوری', 'سلام حال شما چطور است', 'سلام حالت چطوره'],
     'Natural greetings can differ.',
   ),
   type(
@@ -432,9 +463,9 @@ make('Recall precise words', 'Expand expressive vocabulary in context', 7, 'voca
     ['شواهد', 'مدرک', 'مدارک'],
     'شواهد علمی — scientific evidence.',
   ),
-  type('prevention', 'Write “prevention”.', ['پیشگیری'], 'پیشگیری — prevention.'),
-  type('analysis', 'Write “analysis”.', ['تحلیل', 'تجزیه و تحلیل'], 'تحلیل — analysis.'),
-  type('assessment-word', 'Write “assessment” or “evaluation”.', ['ارزیابی'], 'ارزیابی — evaluation.'),
+  type('prevention', 'Write “prevention.”', ['پیشگیری'], 'پیشگیری — prevention.'),
+  type('analysis', 'Write “analysis.”', ['تحلیل', 'تجزیه و تحلیل'], 'تحلیل — analysis.'),
+  type('assessment-word', 'Write “assessment” or “evaluation.”', ['ارزیابی'], 'ارزیابی — evaluation.'),
 ]);
 export { lessons };
 export const levels = [

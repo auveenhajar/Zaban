@@ -5,6 +5,13 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Practice layout, pause time, and freeze price (2026-12-26)
+
+- New streak freezes cost 500 gems in both shops and in the server purchase command. Purchased inventory and the three-freeze cap are unchanged.
+- The shared runner removes the practice/category eyebrow, uses the same explicit task wording as the AI grader, shows full-width choice rows, and renders English and Persian feedback on separate lines. Persian examples and bilingual glosses are centered; English AI tips are left-aligned. The shared formatter works for existing pending exercises.
+- X checkpoints the current session and credits foreground practice time to the daily goal while keeping the next unanswered item available. Pause retries and finishing a resumed session do not count credited time again. Activity records use fractional minutes; the home dashboard displays tenths of a minute.
+- All 53 unit/SQL tests, 4 preview browser tests, builds, and both Edge typechecks passed. Mobile WebKit and Chromium with a mocked cloud API verified full-width choices, explicit prompt text, separate directions, pause and resume, and the existing listening/speaking/writing flow. No paid calls were made.
+
 ## Unknown answers and AI feedback coverage (2026-12-26)
 
 - **I don't know** reveals examples without a paid call and records a missed recall when the question was assessable. Skip remains unscored. Every submitted free-text or recorded answer in cloud practice can receive AI feedback; script, spelling, and dictation keep exact-form scoring. The hosted ledger already showed four metered grades before this expansion; the older wording in the screenshot is absent from the updated bundle.

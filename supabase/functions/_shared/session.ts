@@ -1,5 +1,14 @@
 import { lessons, type Exercise } from './content.ts';
-import { complete, dateKey, isReminderTime, matches, record, type State } from './engine.ts';
+import {
+  complete,
+  creditPracticeTime,
+  dateKey,
+  isReminderTime,
+  matches,
+  record,
+  streakFreezeCost,
+  type State,
+} from './engine.ts';
 import { advancePlan, beginPlan, planDaily, placementScores, type Result } from './planner.ts';
 export type SessionCommand =
   | { action: 'start'; session_id: string }
@@ -15,7 +24,9 @@ export type SessionCommand =
       played?: boolean;
       self_correct?: boolean;
       elapsed_ms?: number;
+      total_elapsed_ms?: number;
     }
+  | { action: 'pause'; session_id: string; cursor: number; total_elapsed_ms: number }
   | { action: 'finish'; session_id: string }
   | { action: 'word'; fa: string; en: string }
   | { action: 'word_remove'; fa: string }
@@ -58,7 +69,9 @@ export function answerExercise(s: State, c: AnswerCommand) {
   )
     return null;
   if (typeof c.response !== 'string' || c.response.length > 2000) throw new SessionError('Invalid response');
-  return currentExercise(s, c.session_id, c.exercise_id);
+  const e = currentExercise(s, c.session_id, c.exercise_id);
+  if (c.total_elapsed_ms !== undefined) elapsedSinceCheckpoint(p?.elapsedMs || 0, c.total_elapsed_ms);
+  return e;
 }
 export const needsLanguageGrade = (e: Exercise, c: AnswerCommand) =>
   !c.skip &&
@@ -70,6 +83,12 @@ export const needsLanguageGrade = (e: Exercise, c: AnswerCommand) =>
 
 export const strictWrittenRecall = (e: Exercise) =>
   e.kind !== 'speak' && !e.choices?.length && (e.skill === 'script' || e.skill === 'spelling' || !!e.audio);
+
+function elapsedSinceCheckpoint(saved: number, total: unknown) {
+  if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 || total > saved + 120000)
+    throw new SessionError('Invalid practice time. Close and resume to refresh progress.');
+  return Math.max(0, total - saved);
+}
 
 export function mutateSession(
   s: State,
@@ -113,7 +132,12 @@ export function mutateSession(
         selfRated: self,
         ...(unknown ? { unknown } : {}),
       };
-      const elapsed = typeof c.elapsed_ms === 'number' && Number.isFinite(c.elapsed_ms) ? c.elapsed_ms : 0;
+      const elapsed =
+        c.total_elapsed_ms === undefined
+          ? typeof c.elapsed_ms === 'number' && Number.isFinite(c.elapsed_ms)
+            ? c.elapsed_ms
+            : 0
+          : elapsedSinceCheckpoint(s.pendingSession!.elapsedMs || 0, c.total_elapsed_ms);
       const n = assessed
         ? record(
             s,
@@ -127,6 +151,27 @@ export function mutateSession(
         : s;
       return { ...n, pendingSession: advancePlan(s.pendingSession!, result, elapsed) };
     }
+    case 'pause': {
+      const p = s.pendingSession;
+      if (s.sessions[c.session_id]) return s;
+      if (
+        !p ||
+        p.sessionId !== c.session_id ||
+        !Number.isInteger(c.cursor) ||
+        c.cursor < 0 ||
+        c.cursor > (p.cursor ?? 0)
+      )
+        throw new SessionError('Practice changed on another device. Refresh to resume.');
+      if (c.cursor < (p.cursor ?? 0)) return s;
+      const saved = p.elapsedMs || 0;
+      const total = saved + elapsedSinceCheckpoint(saved, c.total_elapsed_ms);
+      const extra = total - (p.creditedMs || 0);
+      if (extra <= 0) return s;
+      return {
+        ...creditPracticeTime(s, extra, now),
+        pendingSession: { ...p, elapsedMs: total, creditedMs: total },
+      };
+    }
     case 'finish': {
       if (s.sessions[c.session_id]) return s;
       const p = s.pendingSession;
@@ -134,7 +179,13 @@ export function mutateSession(
         throw new SessionError('Finish the current practice first.');
       const results = p.results || [],
         measured = results.filter((x) => x.assessed !== false && !x.selfRated);
-      let n = complete(s, p.id, c.session_id, (p.elapsedMs || 0) / 60000, now);
+      let n = complete(
+        s,
+        p.id,
+        c.session_id,
+        Math.max(0, (p.elapsedMs || 0) - (p.creditedMs || 0)) / 60000,
+        now,
+      );
       if (p.assessment) {
         const scores = placementScores(results);
         n = {
@@ -206,8 +257,9 @@ export function mutateSession(
       return s.flags.includes(c.exercise_id) ? s : { ...s, flags: [...s.flags, c.exercise_id] };
     }
     case 'freeze': {
-      if (s.freezes >= 3 || s.gems < 25) throw new SessionError('Not enough gems or already at the limit');
-      return { ...s, freezes: s.freezes + 1, gems: s.gems - 25 };
+      if (s.freezes >= 3 || s.gems < streakFreezeCost)
+        throw new SessionError('Not enough gems or already at the limit');
+      return { ...s, freezes: s.freezes + 1, gems: s.gems - streakFreezeCost };
     }
     default:
       throw new SessionError('Unsupported action');

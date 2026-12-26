@@ -42,6 +42,8 @@ import {
   fresh,
   record,
   complete,
+  creditPracticeTime,
+  streakFreezeCost,
   streak,
   qualified,
   isReminderTime,
@@ -71,7 +73,8 @@ import { cloudEnabled, supabase, cloudCall, type CloudState, type CloudProfile }
 import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
-import { label, nav, id, fa, say, Button, isInstalled } from './ui';
+import { mutateSession } from './session';
+import { label, nav, id, fa, say, Button, isInstalled, formatPracticeMinutes } from './ui';
 export function App() {
   const [account, setAccount] = useState<Account | null>(
     () => active(localStorage.getItem('zaban-session') || '') || null,
@@ -164,7 +167,19 @@ export function App() {
       <Runner
         key={runner.sessionId || runner.id}
         data={runner}
-        onClose={() => setRunner(null)}
+        onClose={(sessionId, cursor, totalElapsedMs) => {
+          setS((old) =>
+            runner.adaptive
+              ? mutateSession(old, {
+                  action: 'pause',
+                  session_id: sessionId,
+                  cursor,
+                  total_elapsed_ms: totalElapsedMs,
+                })
+              : creditPracticeTime(old, totalElapsedMs),
+          );
+          setRunner(null);
+        }}
         onAttempt={(e, a, c, h, attemptId, result, elapsed) =>
           setS((old) => {
             let n = result.assessed === false ? old : record(old, e, a, c, h, attemptId);
@@ -178,7 +193,12 @@ export function App() {
           notify('Exercise flagged locally');
         }}
         onFinish={(session, mins, results, keepLearning) => {
-          let n = complete(s, runner.id, session, mins);
+          let n = complete(
+            s,
+            runner.id,
+            session,
+            Math.max(0, mins - (runner.adaptive ? (s.pendingSession?.creditedMs || 0) / 60000 : 0)),
+          );
           if (runner.adaptive) n = { ...n, pendingSession: undefined };
           if (runner.assessment) {
             const scores = placementScores(results),
@@ -316,7 +336,7 @@ export function App() {
               <div>
                 <div className="eyebrow">DAILY GOAL</div>
                 <h2>
-                  {minutes}
+                  {formatPracticeMinutes(minutes)}
                   <span> / {s.prefs.goal} min</span>
                 </h2>
                 <div className="bar">
@@ -776,10 +796,16 @@ export function App() {
                 </div>
                 <Button
                   secondary
-                  disabled={s.freezes >= 3 || s.gems < 25}
-                  onClick={() => setS((old) => ({ ...old, freezes: old.freezes + 1, gems: old.gems - 25 }))}
+                  disabled={s.freezes >= 3 || s.gems < streakFreezeCost}
+                  onClick={() =>
+                    setS((old) =>
+                      old.freezes >= 3 || old.gems < streakFreezeCost
+                        ? old
+                        : mutateSession(old, { action: 'freeze' }),
+                    )
+                  }
                 >
-                  25 gems
+                  {streakFreezeCost} gems
                 </Button>
               </div>
               <div className="word-row">
