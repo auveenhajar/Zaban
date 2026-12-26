@@ -1,5 +1,7 @@
 # Status — 2026-12-25, milestone 0.1
 
+Historical milestone notes. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current implementation and verification baseline.
+
 ## Implemented in local preview
 
 - React/TS/Vite/Tailwind responsive learner/admin UI, PWA manifest, icon, service worker app-shell/static asset cache and push receipt/click handler.

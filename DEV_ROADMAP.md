@@ -1,6 +1,6 @@
 # Zaban prioritized development roadmap
 
-Companion to `PROJECT_STATUS.md` (current state) and `ROADMAP.md` (product phases). Ordered by priority.
+Historical planning notes, ordered by their original priority. Use [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current backlog, [PROJECT_STATUS.md](PROJECT_STATUS.md) for rollout history, and [AGENTS.md](AGENTS.md) for current deployment authorization.
 Each item lists why it matters, the concrete work, and how to know it is done. Keep changes incremental and re-verify with `npm test` + `npm run build`.
 
 Guiding constraints: invitation-only, server-authoritative progress, modality-specific recall, no paid AI or deploys without owner approval, never commit secrets.

@@ -1,9 +1,13 @@
 # Zaban project status
 
 Last verified: 2026-12-26. Owner: auveenhajar. Supabase project: `fgqbwgjnobwxeuijjqkd` (Zaban, us-west-2).
-This is the handoff document. **Update it after every significant milestone** so the next agent can resume.
+Start with [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current snapshot and backlog. This file records milestone and rollout evidence; update it after significant milestones. Older milestone snapshots below are historical.
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
+
+## Development handoff
+
+- `AGENTS.md` now defines the session workflow; `DEVELOPMENT_STATUS.md` summarizes shipped features, outstanding work, and recent changes. Baseline checks passed: 55 unit/PGlite tests, five Chromium preview tests, preview and cloud builds, and both Edge typechecks. The cloud build still emits a chunk-size warning. No deployment or paid verification was performed for the handoff.
 
 ## Practice mini-lessons (2026-12-26)
 
