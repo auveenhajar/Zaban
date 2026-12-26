@@ -27,6 +27,7 @@ export type SessionCommand =
       total_elapsed_ms?: number;
     }
   | { action: 'pause'; session_id: string; cursor: number; total_elapsed_ms: number }
+  | { action: 'mini_lesson'; session_id: string; lesson_id: string; total_elapsed_ms: number }
   | { action: 'finish'; session_id: string }
   | { action: 'word'; fa: string; en: string }
   | { action: 'word_remove'; fa: string }
@@ -170,6 +171,25 @@ export function mutateSession(
       return {
         ...creditPracticeTime(s, extra, now),
         pendingSession: { ...p, elapsedMs: total, creditedMs: total },
+      };
+    }
+    case 'mini_lesson': {
+      const p = s.pendingSession;
+      const lesson = p?.miniLesson;
+      if (!p || p.sessionId !== c.session_id || !lesson || lesson.id !== c.lesson_id)
+        throw new SessionError('This mini-lesson is no longer available. Refresh to resume.');
+      if (lesson.dismissed) return s;
+      if ((p.cursor ?? 0) !== lesson.before)
+        throw new SessionError('Practice moved to a different exercise. Refresh to resume.');
+      const saved = p.elapsedMs || 0;
+      return {
+        ...s,
+        miniLessonDates: { ...s.miniLessonDates, [lesson.id]: dateKey(now, s.prefs.timezone) },
+        pendingSession: {
+          ...p,
+          elapsedMs: saved + elapsedSinceCheckpoint(saved, c.total_elapsed_ms),
+          miniLesson: { ...lesson, dismissed: true },
+        },
       };
     }
     case 'finish': {

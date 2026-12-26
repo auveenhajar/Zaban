@@ -1,5 +1,6 @@
 import { lessons, type Exercise, type Modality } from './content';
-import { dateKey, due, normalize, reviewKey, type State, modalities } from './engine';
+import { dateKey, due, normalize, reviewKey, shiftDay, type State, modalities } from './engine';
+import { sLetters, topicForExercise, type MiniLessonId } from './mini-lessons';
 export type Result = {
   skill: Modality;
   correct: boolean;
@@ -24,6 +25,7 @@ export type PlannedPractice = {
   elapsedMs?: number;
   creditedMs?: number;
   createdDay?: string;
+  miniLesson?: { id: MiniLessonId; before: number; dismissed?: true };
   reasons?: Record<string, 'placement' | 'due' | 'saved' | 'weak' | 'new' | 'maintenance'>;
 };
 const all = () => lessons.flatMap((l) => l.exercises);
@@ -124,6 +126,44 @@ function recallFor(pool: Exercise[], skill: Modality, concept: string, id: strin
     pool.find((e) => e.id === id) ||
     pool.find((e) => e.skill === skill && e.concept === concept)
   );
+}
+function chooseMiniLesson(
+  s: State,
+  today: string,
+  ordered: Exercise[],
+  recent: ReturnType<typeof recentByKey>,
+): PlannedPractice['miniLesson'] {
+  const history = s.miniLessonDates ?? {};
+  if (Object.values(history).includes(today)) return;
+  const mixedUpS =
+    s.attempts
+      .slice(-40)
+      .filter(
+        (attempt) =>
+          attempt.skill === 'script' &&
+          !attempt.correct &&
+          !attempt.assisted &&
+          sLetters.includes(attempt.concept.replace(/^letter:/, '')) &&
+          sLetters.includes(normalize(attempt.response)) &&
+          normalize(attempt.response) !== attempt.concept.replace(/^letter:/, ''),
+      ).length >= 2;
+  let best: PlannedPractice['miniLesson'];
+  let bestPriority = 0;
+  for (const [before, exercise] of ordered.entries()) {
+    const id = topicForExercise(exercise);
+    if (!id) continue;
+    const priority =
+      id === 'three-s-letters' && mixedUpS
+        ? 3
+        : recent.get(reviewKey(exercise))?.attempt.correct === false
+          ? 2
+          : 1;
+    if (history[id] && (priority === 1 || history[id] > shiftDay(today, -7))) continue;
+    if (priority <= bestPriority) continue;
+    best = { id, before };
+    bestPriority = priority;
+  }
+  return best;
 }
 export function planDaily(s: State, now = new Date()): PlannedPractice {
   if (s.pendingSession?.exercises.length) return s.pendingSession;
@@ -250,6 +290,7 @@ export function planDaily(s: State, now = new Date()): PlannedPractice {
     exercises: ordered,
     adaptive: true,
     reasons,
+    miniLesson: chooseMiniLesson(s, today, ordered, recent),
   };
 }
 export function beginPlan(plan: PlannedPractice, sessionId: string, day: string): PlannedPractice {

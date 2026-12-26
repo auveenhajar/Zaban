@@ -6,6 +6,34 @@ const session = '12345678-1234-4234-8234-123456789012',
   attempt = '12345678-1234-4234-8234-123456789013',
   now = new Date('2026-12-25T19:00:00Z');
 describe('server adaptive session contract', () => {
+  it('saves a mini-lesson on the active cursor without changing recall scores or repeating its time on retry', () => {
+    const initial = fresh();
+    initial.prefs.timezone = 'UTC';
+    const s = mutateSession(initial, { action: 'start', session_id: session }, now);
+    s.pendingSession!.miniLesson = { id: 'spoken-written', before: 0 };
+    const command = {
+      action: 'mini_lesson' as const,
+      session_id: session,
+      lesson_id: 'spoken-written',
+      total_elapsed_ms: 30000,
+    };
+    expect(() => mutateSession(s, { ...command, lesson_id: 'unrelated' }, now)).toThrow();
+    const dismissed = mutateSession(s, command, now);
+    expect(dismissed).toMatchObject({
+      pendingSession: { cursor: 0, elapsedMs: 30000, results: [], miniLesson: { dismissed: true } },
+      miniLessonDates: { 'spoken-written': '2026-12-25' },
+      attempts: [],
+      xp: 0,
+    });
+    expect(mutateSession(dismissed, command, now)).toBe(dismissed);
+    expect(
+      mutateSession(
+        dismissed,
+        { action: 'pause', session_id: session, cursor: 0, total_elapsed_ms: 30000 },
+        now,
+      ).activity['2026-12-25'],
+    ).toBe(0.5);
+  });
   it('credits paused time once and finishes the resumed session without double counting', () => {
     const initial = fresh();
     initial.prefs.timezone = 'UTC';

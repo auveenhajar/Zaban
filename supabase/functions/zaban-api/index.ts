@@ -285,6 +285,7 @@ Deno.serve(async (req) => {
         'start',
         'answer',
         'pause',
+        'mini_lesson',
         'audio',
         'finish',
         'word',
@@ -303,7 +304,8 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) return json({ error: 'Progress unavailable' }, 503);
       if (!row) {
-        if (action === 'audio' || action === 'answer') return json({ error: 'No active practice' }, 409);
+        if (action === 'audio' || action === 'answer' || action === 'mini_lesson')
+          return json({ error: 'No active practice' }, 409);
         const initial = fresh();
         if (typeof body.timezone === 'string') {
           try {
@@ -434,7 +436,7 @@ Deno.serve(async (req) => {
         .select('state,revision')
         .maybeSingle();
       // Reuse the provider verdict when an unrelated state update wins the first write.
-      if (!writeError && !saved && (evaluation || action === 'pause')) {
+      if (!writeError && !saved && (evaluation || action === 'pause' || action === 'mini_lesson')) {
         const { data: latest } = await admin
           .from('learner_state')
           .select('state,revision')

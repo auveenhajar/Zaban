@@ -180,6 +180,16 @@ export function App() {
           );
           setRunner(null);
         }}
+        onMiniLesson={(sessionId, lessonId, totalElapsedMs) => {
+          setS((old) =>
+            mutateSession(old, {
+              action: 'mini_lesson',
+              session_id: sessionId,
+              lesson_id: lessonId,
+              total_elapsed_ms: totalElapsedMs,
+            }),
+          );
+        }}
         onAttempt={(e, a, c, h, attemptId, result, elapsed) =>
           setS((old) => {
             let n = result.assessed === false ? old : record(old, e, a, c, h, attemptId);

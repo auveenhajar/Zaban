@@ -1,4 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { fresh } from '../src/engine';
+import { beginPlan, planDaily } from '../src/planner';
+import { miniLessons } from '../src/mini-lessons';
+import { exercisePrompt } from '../src/content';
 test('install walkthrough, lesson, persisted progress and account isolation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'iPhone' }).click();
@@ -76,4 +80,39 @@ test('I don’t know reveals the answer and advances without typing', async ({ p
   await expect(page.locator('.feedback-example')).toHaveText('چ');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('3/20', { exact: true })).toBeVisible();
+});
+
+test('opens a mini-lesson before the matching exercise and keeps its place on mobile', async ({ page }) => {
+  const state = { ...fresh(), onboarded: true };
+  const plan = beginPlan(planDaily(state), '12345678-1234-4234-8234-123456789012', '2026-12-26');
+  const lesson = plan.miniLesson!;
+  expect(lesson).toBeDefined();
+  plan.cursor = lesson.before;
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.addInitScript(
+    (seed) => {
+      localStorage.setItem('zaban-setup', '1');
+      if (!localStorage.getItem('zaban-progress-v1:preview-owner'))
+        localStorage.setItem('zaban-progress-v1:preview-owner', JSON.stringify(seed));
+    },
+    { ...state, pendingSession: plan },
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: /Auveen Owner preview/ }).click();
+  await page.getByRole('button', { name: 'Resume practice' }).click();
+  await expect(page.getByRole('heading', { name: miniLessons[lesson.id].title })).toBeVisible();
+  await expect(page.locator('.mini-lesson-persian').first()).toHaveAttribute('dir', 'rtl');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Close lesson' }).click();
+  await page.getByRole('button', { name: 'Resume practice' }).click();
+  await expect(page.getByText('Mini-lesson', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Practice this' }).click();
+  await expect(
+    page.getByRole('heading', { name: exercisePrompt(plan.exercises[lesson.before]) }),
+  ).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(lesson.before));
+  await page.getByRole('button', { name: 'Close lesson' }).click();
+  await page.getByRole('button', { name: 'Resume practice' }).click();
+  await expect(page.getByText('Mini-lesson', { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(lesson.before));
 });

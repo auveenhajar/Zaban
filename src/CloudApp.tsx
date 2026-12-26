@@ -1087,6 +1087,15 @@ export function CloudApp() {
             });
             setRunner(null);
           }}
+          onMiniLesson={async (sessionId, lessonId, totalElapsedMs) => {
+            const next = await command({
+              action: 'mini_lesson',
+              session_id: sessionId,
+              lesson_id: lessonId,
+              total_elapsed_ms: totalElapsedMs,
+            });
+            return next.state.pendingSession?.elapsedMs ?? totalElapsedMs;
+          }}
           loadAudio={async (e) => {
             const blob = await cloudCall<Blob>({
               action: 'audio',

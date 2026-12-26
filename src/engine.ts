@@ -48,6 +48,7 @@ export type State = {
   flags: string[];
   assessments: { at: string; score: number }[];
   generated?: Exercise[];
+  miniLessonDates?: Record<string, string>;
 };
 export const fresh = (): State => ({
   attempts: [],

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { lessons, type Exercise } from '../src/content';
 import { fresh, record, reviewKey, type State, modalities } from '../src/engine';
+import { topicForExercise } from '../src/mini-lessons';
 import {
   planDaily,
   placementPlan,
@@ -18,8 +19,25 @@ describe('one-button adaptive learning', () => {
   it('makes placement the first action and samples every skill', () => {
     const plan = planDaily(fresh(), at);
     expect(plan.assessment).toBe(true);
+    expect(plan.miniLesson).toBeUndefined();
     expect(new Set(plan.exercises.map((x) => x.skill))).toEqual(new Set(modalities));
     expect(new Set(plan.exercises.map((x) => x.id)).size).toBe(plan.exercises.length);
+  });
+  it('attaches an occasional mini-lesson to a relevant upcoming exercise and prioritizes repeated S-letter mix-ups', () => {
+    let s = enrolled();
+    s.prefs.timezone = 'UTC';
+    const miss = ex.find((e) => e.concept === 'letter:س' && e.kind === 'choice')!;
+    s = record(s, miss, 'ث', false, false, 'first', new Date('2026-12-23T19:00:00Z'));
+    s = record(s, miss, 'ص', false, false, 'second', new Date('2026-12-24T19:00:00Z'));
+    const plan = planDaily(s, at);
+    expect(plan.miniLesson?.id).toBe('three-s-letters');
+    expect(topicForExercise(plan.exercises[plan.miniLesson!.before])).toBe('three-s-letters');
+    expect(
+      planDaily({ ...s, miniLessonDates: { 'three-s-letters': '2026-12-25' } }, at).miniLesson,
+    ).toBeUndefined();
+    expect(
+      planDaily({ ...s, miniLessonDates: { 'three-s-letters': '2026-12-23' } }, at).miniLesson?.id,
+    ).not.toBe('three-s-letters');
   });
   it('separates self-rated oral proficiency, skipped questions and measured reading', () => {
     const { placement, selfReported } = placementScores([

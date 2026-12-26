@@ -3,6 +3,7 @@ import { ArrowRight, Check, CheckCircle2, Flag, Mic, Square, Volume2, X } from '
 import { exercisePrompt, type Exercise } from './content';
 import { matches } from './engine';
 import { feedbackLines } from './feedback';
+import { miniLessons, type MiniLesson, type MiniLessonId } from './mini-lessons';
 import type { PlannedPractice, Result } from './planner';
 import { recordingSampleRate, recordingSeconds, recordingWave } from './practice-audio';
 import { Button, fa, id, say } from './ui';
@@ -52,12 +53,14 @@ export function Runner({
   data,
   onClose,
   onAttempt,
+  onMiniLesson,
   onFlag,
   onFinish,
   loadAudio,
 }: {
   data: PlannedPractice;
   onClose: (sessionId: string, cursor: number, totalElapsedMs: number) => void | Promise<void>;
+  onMiniLesson: (sessionId: string, lessonId: MiniLessonId, totalElapsedMs: number) => void | Promise<number>;
   onAttempt: (
     e: Exercise,
     a: string,
@@ -80,6 +83,7 @@ export function Runner({
   loadAudio?: (e: Exercise) => Promise<Blob>;
 }) {
   const [i, setI] = useState(data.cursor || 0);
+  const [lessonDone, setLessonDone] = useState(!!data.miniLesson?.dismissed);
   const [answer, setAnswer] = useState('');
   const [grade, setGrade] = useState<Result>();
   const [revealed, setRevealed] = useState(false);
@@ -106,10 +110,12 @@ export function Runner({
   const online = !!loadAudio;
   const finished = i >= data.exercises.length;
   const choice = !!e?.choices?.length;
+  const lessonId = !lessonDone && data.miniLesson?.before === i ? data.miniLesson.id : undefined;
+  const miniLesson: MiniLesson | undefined = lessonId ? miniLessons[lessonId] : undefined;
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
-  }, [i]);
+  }, [i, lessonDone]);
   useEffect(() => {
     active.current = true;
     const visibility = () => {
@@ -137,6 +143,29 @@ export function Runner({
   function itemDuration() {
     const visible = foregroundStart.current === null ? 0 : performance.now() - foregroundStart.current;
     return Math.round(Math.max(0, Math.min(120000, foregroundMs.current + visible)));
+  }
+
+  function restartClock() {
+    foregroundMs.current = 0;
+    foregroundStart.current = document.hidden ? null : performance.now();
+  }
+
+  async function continueFromLesson() {
+    if (!lessonId || inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setMessage('');
+    const total = elapsed.current + itemDuration();
+    try {
+      elapsed.current = (await onMiniLesson(session.current, lessonId, total)) ?? total;
+      restartClock();
+      setLessonDone(true);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save the mini-lesson. Try again.');
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   }
 
   async function close() {
@@ -319,8 +348,7 @@ export function Runner({
     setMessage('');
     setReplay(undefined);
     setHeard(false);
-    foregroundMs.current = 0;
-    foregroundStart.current = document.hidden ? null : performance.now();
+    restartClock();
     attempt.current = id();
   }
   function finish(keep: boolean) {
@@ -358,26 +386,69 @@ export function Runner({
       </div>
     );
   const busy = saving || audioLoading || mic !== 'idle';
+  const progressHeader = (
+    <div className="runner-top">
+      <button aria-label="Close lesson" disabled={saving} onClick={close}>
+        <X />
+      </button>
+      <div
+        className="bar"
+        role="progressbar"
+        aria-label="Practice progress"
+        aria-valuemin={0}
+        aria-valuenow={i}
+        aria-valuemax={data.exercises.length}
+      >
+        <i style={{ width: (100 * i) / data.exercises.length + '%' }} />
+      </div>
+      <span>
+        {i + 1}/{data.exercises.length}
+      </span>
+    </div>
+  );
+  if (miniLesson)
+    return (
+      <div className="runner" dir="ltr">
+        {progressHeader}
+        <article className="exercise-card mini-lesson" aria-labelledby="mini-lesson-title">
+          <p className="eyebrow">Mini-lesson</p>
+          <h1 id="mini-lesson-title">{miniLesson.title}</h1>
+          <p>{miniLesson.rule}</p>
+          <div className="mini-lesson-examples">
+            {miniLesson.examples.map((example) => (
+              <div key={example.fa}>
+                <p className="mini-lesson-persian" lang="fa" dir="rtl">
+                  {example.fa}
+                </p>
+                <p lang="en" dir="ltr">
+                  {example.en}
+                </p>
+                {example.note && <small>{example.note}</small>}
+              </div>
+            ))}
+          </div>
+          <p className="mini-lesson-tip">
+            <strong>What to look for:</strong> {miniLesson.tip}
+          </p>
+          {message && (
+            <div className="notice" role="status">
+              {message}
+            </div>
+          )}
+          <div className="runner-actions">
+            <Button disabled={saving} onClick={continueFromLesson}>
+              Practice this <ArrowRight />
+            </Button>
+            <button className="text-button" disabled={saving} onClick={continueFromLesson}>
+              Skip mini-lesson
+            </button>
+          </div>
+        </article>
+      </div>
+    );
   return (
     <div className="runner" dir="ltr">
-      <div className="runner-top">
-        <button aria-label="Close lesson" disabled={saving} onClick={close}>
-          <X />
-        </button>
-        <div
-          className="bar"
-          role="progressbar"
-          aria-label="Practice progress"
-          aria-valuemin={0}
-          aria-valuenow={i}
-          aria-valuemax={data.exercises.length}
-        >
-          <i style={{ width: (100 * i) / data.exercises.length + '%' }} />
-        </div>
-        <span>
-          {i + 1}/{data.exercises.length}
-        </span>
-      </div>
+      {progressHeader}
       <div className="exercise-card" key={i}>
         <h1 dir="auto">{exercisePrompt(e)}</h1>
         {e.persian && (

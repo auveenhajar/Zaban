@@ -1122,6 +1122,26 @@ form:not(.inline-form) {
 .exercise-card h1 {
   font-size: clamp(1.5rem, 4vw, 2.2rem);
 }
+.mini-lesson .eyebrow {
+  margin-bottom: -10px;
+}
+.mini-lesson-examples {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+.mini-lesson-examples > div,
+.mini-lesson-tip {
+  background: #f1f3eb;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.mini-lesson-persian {
+  font-family: Tahoma, Arial, sans-serif;
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
 .prompt-persian {
   background: #f1f3eb;
   text-align: center;
