@@ -28,4 +28,4 @@ Updated 2026-12-26 for listening playback, feedback and startup. Start here and 
 ## Verification baseline
 
 - **Local:** 59 unit/PGlite tests and six Chromium preview tests passed. Both builds and both Edge typechecks passed. Mocked cloud Chromium and WebKit checked native WAV playback, gray/green controls, replay, transcript gating, English-only feedback and the centered startup icon. No paid calls were made for verification.
-- **Last recorded hosted rollout:** Pages run `52019324659` published `fab2b7c`, and CI passed. The live bundle contains the new ear controls, and the updated `zaban-api` rejects unauthenticated audio requests with 401. Authenticated audio was tested with a mock, not a live learner account.
+- **Last recorded hosted rollout:** Pages run `52021075722` published `2307ae6`, and CI passed. The live bundle contains the startup logo and playback update, and the updated `zaban-api` rejects unauthenticated audio requests with 401. Physical iPhone audio remains unverified.
