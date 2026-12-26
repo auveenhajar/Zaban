@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Download, Menu, Plus, Share, Smartphone } from 'lucide-react';
 import { accounts, redeem, type Account } from './local';
 import { cloudEnabled } from './cloud';
-import { Button } from './ui';
+import { Button, ZabanLogo } from './ui';
 
 type Device = 'iPhone' | 'Android';
 type InstallPrompt = { prompt: () => Promise<void>; userChoice: Promise<unknown> };
 
 const homeScreenArt = (
   <div className="mock-app">
-    <span className="logo">Z</span>
+    <ZabanLogo />
   </div>
 );
 
@@ -54,7 +54,7 @@ export function Setup({ storageKey }: { storageKey: string }) {
   return (
     <div className="setup">
       <div className="brand">
-        <div className="logo">Z</div>
+        <ZabanLogo />
         <div>
           Zaban <small lang="fa">زبان</small>
         </div>
@@ -121,7 +121,7 @@ export function Login({ onLogin }: { onLogin: (a: Account) => void }) {
   return (
     <div className="setup">
       <div className="brand">
-        <div className="logo">Z</div>
+        <ZabanLogo />
         <div>
           Zaban <small lang="fa">زبان</small>
         </div>

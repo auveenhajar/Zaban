@@ -83,6 +83,7 @@ import {
   isInstalled,
   formatTime12,
   formatPracticeMinutes,
+  ZabanLogo,
 } from './ui';
 
 const forgotPasswordHash = '#forgot-password';
@@ -115,7 +116,7 @@ function PasswordResetRequest({ signedIn, onBack }: { signedIn: boolean; onBack:
   return (
     <div className="setup">
       <div className="brand">
-        <div className="logo">Z</div>
+        <ZabanLogo />
         <div>
           Zaban <small lang="fa">زبان</small>
         </div>
@@ -604,7 +605,7 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
 function StartupLogo() {
   return (
     <div className="startup-logo" role="status" aria-label="Opening Zaban">
-      <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="96" height="96" />
+      <ZabanLogo size={96} />
     </div>
   );
 }
@@ -941,7 +942,7 @@ export function CloudApp() {
     return (
       <div className="setup">
         <div className="brand">
-          <div className="logo">Z</div>
+          <ZabanLogo />
           <div>
             Zaban <small lang="fa">زبان</small>
           </div>
@@ -1002,7 +1003,7 @@ export function CloudApp() {
     return (
       <div className="setup">
         <div className="brand">
-          <div className="logo">Z</div>
+          <ZabanLogo />
           <div>
             Zaban <small lang="fa">زبان</small>
           </div>
@@ -1153,7 +1154,7 @@ export function CloudApp() {
     <div className="app">
       <aside>
         <div className="brand">
-          <div className="logo">Z</div>
+          <ZabanLogo />
           <div>
             Zaban <small lang="fa">زبان</small>
           </div>
@@ -1189,7 +1190,8 @@ export function CloudApp() {
       <main>
         <header>
           <div className="mobile-brand">
-            <div className="logo">Z</div>Zaban
+            <ZabanLogo />
+            Zaban
           </div>
           <div className="header-title">{tab}</div>
           <div className="stats">

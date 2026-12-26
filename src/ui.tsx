@@ -41,6 +41,18 @@ export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
 }
+export function ZabanLogo({ size = 42 }: { size?: number }) {
+  return (
+    <img
+      className="logo"
+      src={`${import.meta.env.BASE_URL}zaban-icon.svg`}
+      alt=""
+      width={size}
+      height={size}
+    />
+  );
+}
+
 export const fa = (s: string) => (
   <span className="fa" lang="fa" dir="rtl">
     {s}

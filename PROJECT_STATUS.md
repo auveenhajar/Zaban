@@ -5,6 +5,11 @@ Start with [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current snapsh
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Persian logo (2026-12-26)
+
+- Replaced the Latin Z with a hand-drawn Persian ز in ivory and gold on deep green. The shared SVG supplies the in-app mark, startup and install artwork; its raster exports are used by the PWA manifest, Apple touch icon and notifications. Renamed the icon assets and refreshed the service-worker cache so the web app fetches the new artwork.
+- All 59 unit/PGlite tests, six preview browser tests and the production build passed. A built-app browser check verified the install and navigation logos and confirmed that the service worker caches the new manifest icons.
+
 ## Listening playback, feedback and startup (2026-12-26)
 
 - Correct listening choices rotate between positions and stay in place on resume. The ear uses the native media player and is gray while loading or playing, then returns to green. Cached replay keeps the existing budget behavior. Physical iPhone playback is still unverified.

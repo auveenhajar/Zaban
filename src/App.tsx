@@ -74,7 +74,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Setup, Login } from './Onboarding';
 import { Runner } from './Runner';
 import { mutateSession } from './session';
-import { label, nav, id, fa, say, Button, isInstalled, formatPracticeMinutes } from './ui';
+import { label, nav, id, fa, say, Button, isInstalled, formatPracticeMinutes, ZabanLogo } from './ui';
 export function App() {
   const [account, setAccount] = useState<Account | null>(
     () => active(localStorage.getItem('zaban-session') || '') || null,
@@ -263,7 +263,7 @@ export function App() {
     <div className="app">
       <aside>
         <div className="brand">
-          <div className="logo">Z</div>
+          <ZabanLogo />
           <div>
             Zaban <small lang="fa">زبان</small>
           </div>
@@ -308,7 +308,8 @@ export function App() {
       <main>
         <header>
           <div className="mobile-brand">
-            <div className="logo">Z</div>Zaban
+            <ZabanLogo />
+            Zaban
           </div>
           <div className="header-title">{tab === 'Home' ? 'Your dashboard' : tab}</div>
           <div className="stats">

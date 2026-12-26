@@ -1,4 +1,4 @@
-const CACHE = 'zaban-shell-v3';
+const CACHE = 'zaban-shell-v4';
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -7,8 +7,9 @@ self.addEventListener('install', (event) => {
         c.addAll([
           new Request(self.registration.scope, { cache: 'reload' }),
           './manifest.webmanifest',
-          './icon-192.png',
-          './icon-512.png',
+          './zaban-icon.svg',
+          './zaban-icon-192.png',
+          './zaban-icon-512.png',
         ]),
       ),
   );
@@ -69,7 +70,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: './icon-192.png',
+      icon: './zaban-icon-192.png',
       tag: data.tag || 'zaban-reminder',
       data: { url: data.url },
     }),

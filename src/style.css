@@ -112,16 +112,8 @@ p {
   letter-spacing: 0;
 }
 .logo {
-  height: 42px;
-  width: 42px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: #174d3b;
-  color: #e0ecb2;
-  font-size: 27px;
-  font-weight: 900;
-  line-height: 1;
+  display: block;
+  flex: none;
 }
 .primary,
 .secondary {
@@ -1287,7 +1279,6 @@ form:not(.inline-form) {
   .mobile-brand .logo {
     width: 34px;
     height: 34px;
-    font-size: 22px;
   }
   .header-title {
     display: none;
@@ -1607,13 +1598,6 @@ body::before {
 .mock-app .logo {
   width: 48px;
   height: 48px;
-  border-radius: 13px;
-  background: #174d3b;
-  color: #e0ecb2;
-  display: grid;
-  place-items: center;
-  font-weight: 900;
-  font-size: 26px;
   animation: bob 1.8s ease-in-out infinite;
 }
 @keyframes pulse {

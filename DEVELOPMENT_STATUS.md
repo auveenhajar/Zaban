@@ -1,6 +1,6 @@
 # Zaban development status
 
-Updated 2026-12-26 for listening playback, feedback and startup. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps the dated verification and rollout history. Older status and roadmap entries can describe earlier states.
+Updated 2026-12-26 for the Persian ز logo. Start here and in [AGENTS.md](AGENTS.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) keeps the dated verification and rollout history. Older status and roadmap entries can describe earlier states.
 
 ## Implemented
 
@@ -18,6 +18,7 @@ Updated 2026-12-26 for listening playback, feedback and startup. Start here and 
 
 ## Recent changes
 
+- Replaced the Latin Z logo with a custom Persian ز across app screens, installation artwork, favicon, home-screen assets and notifications. `public/zaban-icon.svg` is the source for both PNG sizes.
 - Listening choices rotate through correct-answer positions and keep their order on resume. The ear uses native media playback and stays gray until playback ends. Feedback uses English sentence templates, with Persian examples separate, and cloud startup shows the centered Z icon.
 - Standardized Persian answer feedback and added quiet animated ear controls for listening and model answers.
 - `4aba9b1`, `705ef49`: Adaptive, optional mini-lessons; production rollout recorded.
