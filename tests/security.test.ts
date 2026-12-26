@@ -230,4 +230,51 @@ describe('Postgres migration (simulated Supabase auth context)', () => {
     );
     await db.exec('reset role');
   });
+  it('atomically budgets speaking with fractional cents, then releases the difference when metered', async () => {
+    const owner = '33333333-3333-4333-8333-333333333333';
+    const reserve = 'select public.zaban_reserve_practice($1,$2) as ids';
+    await as(u1);
+    await expect(db.query(reserve, [u1, 'speaking'])).rejects.toThrow();
+    await db.exec('reset role; begin; set local role service_role');
+    try {
+      await db.exec('delete from public.ai_usage; update public.ai_limits set monthly_limit_cents=1');
+      await db.query('update public.profiles set monthly_limit_cents=1 where id=$1', [u1]);
+      const speaking = (await db.query<{ ids: Record<string, string> }>(reserve, [u1, 'speaking'])).rows[0]
+        .ids;
+      expect(speaking).toMatchObject({
+        practice_grade: expect.any(String),
+        practice_transcription: expect.any(String),
+      });
+      await db.query(reserve, [u1, 'speaking']);
+      await db.query(reserve, [u1, 'speaking']);
+      expect((await db.query(reserve, [u1, 'speaking'])).rows).toEqual([{ ids: null }]);
+      expect((await db.query('select count(*)::int as rows from public.ai_usage')).rows).toEqual([
+        { rows: 6 },
+      ]);
+      await db.query('update public.ai_usage set actual_cents=0.006 where id=$1', [speaking.practice_grade]);
+      await db.query('update public.ai_usage set actual_cents=0.0225 where id=$1', [
+        speaking.practice_transcription,
+      ]);
+      expect((await db.query(reserve, [u1, 'speaking'])).rows[0]).toMatchObject({
+        ids: { practice_grade: expect.any(String) },
+      });
+      expect((await db.query(reserve, [u1, 'writing'])).rows).toEqual([{ ids: null }]);
+      const rows = await db.query<{ usage: unknown[] }>(
+        "select usage from public.zaban_learner_report($1,date_trunc('month', now() at time zone 'UTC')::date) where id=$2",
+        [owner, u1],
+      );
+      expect(rows.rows[0].usage).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ purpose: 'practice_grade', held_cents: 0.6, actual_cents: 0.006 }),
+          expect.objectContaining({
+            purpose: 'practice_transcription',
+            held_cents: 0.36,
+            actual_cents: 0.0225,
+          }),
+        ]),
+      );
+    } finally {
+      await db.exec('rollback');
+    }
+  });
 });

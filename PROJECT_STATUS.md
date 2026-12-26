@@ -5,6 +5,11 @@ This is the handoff document. **Update it after every significant milestone** so
 
 Legend: **[verified]** = reproduced/observed this session · **[reported]** = stated in prior docs, not independently re-verified · **[gap]** = known missing/broken.
 
+## Practice AI budget reconciliation (2026-12-26)
+
+- Practice now holds $0.002 for AI feedback, $0.0012 for transcription, and $0.012 for new listening synthesis. Speaking holds the first two in a single budget transaction. Metered provider output releases the unused portion, using microdollar precision; uncertain provider attempts retain their hold. The owner report separates metered costs from remaining holds.
+- The cloud runner sends capped PCM WAV and the server validates the actual sample count before forwarding audio. Approved model prices are pinned in the meter. Existing cent-denominated limits and historical ledger rows still count toward app and account budgets.
+
 ## Shared practice runner and AI feedback (2026-12-26)
 
 - The shared practice header stays visible below the iOS status bar; moving to the next exercise starts at the top. Answer examples and choices use their own text direction, and reader translations are explicitly LTR.
@@ -12,6 +17,7 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Playwright mobile WebKit (320px/390px) and Chromium (393px) verified the installed-app flow with a mocked cloud API and synthetic mic input. Mock Edge checks covered active-exercise authorization, budget refusal, malformed provider responses, deterministic answers, retry idempotency, and saved speaking/writing grades. No paid calls were made. Production practice AI remains gated by `ZABAN_PRACTICE_AI_ENABLED`; spending approval and a native-speaker/device check are pending.
 - All 44 unit/SQL tests, 3 preview browser tests, preview and cloud builds, and both Edge typechecks passed. Migration `20261226130000` and the updated `zaban-api` are deployed. Hosted checks confirmed unauthenticated audio requests return 401, browser roles cannot reserve budget, and there were zero practice AI usage rows after rollout.
 - Pages run `51937432613` published `81bde0c`. Mobile WebKit verified the live cloud sign-in and the updated practice bundle; live authenticated practice and paid provider output were not exercised.
+- Owner-approved paid verification (isolated from learner traffic): `gpt-realtime-2.1-mini` produced a 2.75-second Persian greeting, `gpt-transcribe` returned `سلام. خوبی؟ امروز چطوری؟`, and `gpt-4o-mini` accepted it for “Say hello to a friend.” Provider-reported usage at published rates was ~$0.001272 for synthesis, $0.000225 for transcription, and $0.000059 for grading. A speaking attempt (transcription + grade) was ~$0.000284; synthesized audio was the separate test fixture. These are usage-based estimates rather than invoice reconciliation. The temporary test function was removed, the practice AI gate remained off, and hosted checks confirmed zero learner practice requests and unchanged $5 app-wide/$3 owner limits. The existing speaking path reserves 2¢ per attempt, much more than this measured provider cost; revisit that accounting before rollout. Human speech and physical-device recording remain unverified.
 
 ## Editable AI limits and Persian names (2026-12-26)
 

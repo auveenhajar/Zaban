@@ -3,6 +3,7 @@ import { ArrowRight, Check, CheckCircle2, Flag, Mic, Square, Volume2, X } from '
 import type { Exercise } from './content';
 import { matches } from './engine';
 import type { PlannedPractice, Result } from './planner';
+import { recordingSampleRate, recordingSeconds, recordingWave } from './practice-audio';
 import { Button, fa, id, label, say } from './ui';
 
 export function Runner({
@@ -170,16 +171,25 @@ export function Runner({
       recorder.current = r;
       const chunks: Blob[] = [];
       r.ondataavailable = (event) => chunks.push(event.data);
-      r.onstop = () => {
+      r.onstop = async () => {
         clearTimeout(timer.current);
         r.stream.getTracks().forEach((track) => track.stop());
         recorder.current = null;
         if (!active.current) return;
-        setMic('idle');
         const clip = new Blob(chunks, { type: r.mimeType || chunks[0]?.type });
-        if (!clip.size) setMessage('Nothing was recorded. Try again.');
-        else if (online) setRecording(clip);
-        else setReplay(URL.createObjectURL(clip));
+        try {
+          if (!clip.size) setMessage('Nothing was recorded. Try again.');
+          else if (online) {
+            const decoder = new OfflineAudioContext(1, 1, recordingSampleRate);
+            const audio = await decoder.decodeAudioData(await clip.arrayBuffer());
+            if (active.current)
+              setRecording(new Blob([recordingWave(audio.getChannelData(0))], { type: 'audio/wav' }));
+          } else setReplay(URL.createObjectURL(clip));
+        } catch {
+          if (active.current) setMessage('Could not prepare your recording. Try recording again or skip.');
+        } finally {
+          if (active.current) setMic('idle');
+        }
       };
       r.onerror = () => {
         if (active.current) setMessage('Recording was interrupted. Try again.');
@@ -190,7 +200,7 @@ export function Runner({
         if (r.state !== 'recording') return;
         setMic('finalizing');
         r.stop();
-      }, 15000);
+      }, recordingSeconds * 1000);
     } catch {
       stream?.getTracks().forEach((track) => track.stop());
       setMic('idle');

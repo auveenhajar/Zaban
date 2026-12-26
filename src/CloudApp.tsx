@@ -174,6 +174,7 @@ type Usage = {
   output_tokens: number | null;
   reserved_cents: number;
   actual_cents: number | null;
+  held_cents?: number;
 };
 type LearnerReport = {
   month: string;
@@ -187,6 +188,11 @@ type LearnerReport = {
   }>;
 };
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const usageUsd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 6,
+});
 const usageLabels = {
   word_lookup: 'Vocabulary lookups',
   daily_readings: 'Shared daily readings (app-wide)',
@@ -566,8 +572,11 @@ function ManageLearners({ ownerId }: { ownerId: string }) {
                       )}
                       {usage.metered_requests < usage.requests && <p>Some requests have no token data.</p>}
                       <p>
-                        Reserved: {usd.format(usage.reserved_cents / 100)} · Recorded cost:{' '}
-                        {usage.actual_cents === null ? 'unavailable' : usd.format(usage.actual_cents / 100)}
+                        {usage.held_cents === undefined ? 'Initially reserved' : 'Still held'}:{' '}
+                        {usageUsd.format((usage.held_cents ?? usage.reserved_cents) / 100)} · Metered cost:{' '}
+                        {usage.actual_cents === null
+                          ? 'unavailable'
+                          : usageUsd.format(usage.actual_cents / 100)}
                       </p>
                     </div>
                   ))}

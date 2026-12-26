@@ -2,21 +2,13 @@ import WebSocket from 'npm:ws@8.23.4';
 import { Buffer } from 'node:buffer';
 import type { Exercise } from '../_shared/content.ts';
 import type { PracticeEvaluation } from '../_shared/session.ts';
+import { recordingByteLimit, recordingDuration } from '../_shared/practice-audio.ts';
 
-export const practiceAudioLimit = 512 * 1024;
-const recordingFormats: Record<string, string> = {
-  'audio/mp4': 'm4a',
-  'video/mp4': 'mp4',
-  'audio/webm': 'webm',
-  'video/webm': 'webm',
-  'audio/ogg': 'ogg',
-};
-
-export function recordingFile(value: FormDataEntryValue | null) {
-  if (!(value instanceof File) || value.size < 256 || value.size > practiceAudioLimit) return null;
-  const mime = value.type.split(';')[0];
-  const ext = recordingFormats[mime];
-  return ext ? new File([value], `response.${ext}`, { type: mime }) : null;
+export async function recordingFile(value: FormDataEntryValue | null) {
+  if (!(value instanceof File) || value.type !== 'audio/wav' || value.size > recordingByteLimit) return null;
+  const bytes = await value.arrayBuffer();
+  if (recordingDuration(bytes) === null) return null;
+  return new File([bytes], 'response.wav', { type: 'audio/wav' });
 }
 
 export async function transcribe(key: string, model: string, file: File) {
@@ -39,6 +31,7 @@ export async function transcribe(key: string, model: string, file: File) {
         : '',
     inputTokens: usage?.input_tokens,
     outputTokens: usage?.output_tokens,
+    seconds: usage?.type === 'duration' ? usage.seconds : null,
   };
 }
 
@@ -91,7 +84,12 @@ export function parseEvaluation(value: unknown, transcript?: string): PracticeEv
   return { correct: verdict === 'correct', feedback: feedback.trim(), example: example.trim(), transcript };
 }
 
-type Speech = { wav: Uint8Array<ArrayBuffer>; inputTokens?: number; outputTokens?: number };
+type Speech = {
+  wav: Uint8Array<ArrayBuffer>;
+  inputTokens?: number;
+  outputTokens?: number;
+  usage?: Parameters<typeof import('./practice-cost.ts').audioCost>[0];
+};
 
 function pcmWave(chunks: Buffer[], size: number) {
   const bytes = new Uint8Array(44 + size);
@@ -167,6 +165,7 @@ export function synthesize(key: string, model: string, text: string, register?: 
             wav: pcmWave(chunks, size),
             inputTokens: event.response.usage?.input_tokens,
             outputTokens: event.response.usage?.output_tokens,
+            usage: event.response.usage,
           });
         }
       } catch {

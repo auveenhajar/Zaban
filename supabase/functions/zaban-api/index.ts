@@ -12,14 +12,16 @@ import {
   type PracticeEvaluation,
   type SessionCommand,
 } from '../_shared/session.ts';
+import { gradePrompt, parseEvaluation, recordingFile, synthesize, transcribe } from './practice-ai.ts';
+import { recordingByteLimit } from '../_shared/practice-audio.ts';
 import {
-  gradePrompt,
-  parseEvaluation,
-  practiceAudioLimit,
-  recordingFile,
-  synthesize,
-  transcribe,
-} from './practice-ai.ts';
+  audioCost,
+  gradeCost,
+  gradeOutputLimit,
+  gradePromptByteLimit,
+  practiceModels,
+  transcriptionCost,
+} from './practice-cost.ts';
 import {
   buildDailyReadingPrompt,
   buildPersianNamePrompt,
@@ -47,22 +49,44 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 const aiConfigured = !!(Deno.env.get('OPENAI_API_KEY') && Deno.env.get('ZABAN_TEXT_MODEL'));
 const practiceKey =
   Deno.env.get('ZABAN_PRACTICE_AI_ENABLED') === 'true' ? Deno.env.get('OPENAI_API_KEY') : undefined;
-const practiceText = Deno.env.get('ZABAN_PRACTICE_TEXT_MODEL') || 'gpt-4o-mini';
-const transcriptionModel = Deno.env.get('ZABAN_TRANSCRIPTION_MODEL') || 'gpt-transcribe';
-const speechModel = Deno.env.get('ZABAN_SPEECH_MODEL') || 'gpt-realtime-2.1-mini';
+const practiceText = Deno.env.get('ZABAN_PRACTICE_TEXT_MODEL') || practiceModels.grade;
+const transcriptionModel = Deno.env.get('ZABAN_TRANSCRIPTION_MODEL') || practiceModels.transcription;
+const speechModel = Deno.env.get('ZABAN_SPEECH_MODEL') || practiceModels.audio;
 const speechCache = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 class PracticeError extends Error {}
 
-async function reservePractice(user: string, purpose: string, model: string, cents = 1) {
-  const { data, error } = await admin.rpc('reserve_ai_usage', {
+async function reservePractice(user: string, kind: 'speaking' | 'writing' | 'listening') {
+  const { data, error } = await admin.rpc('zaban_reserve_practice', {
     p_user: user,
-    p_cents: cents,
-    p_purpose: purpose,
+    p_kind: kind,
   });
   if (error || !data)
     throw new PracticeError('AI practice budget is unavailable. You can skip without a score.');
-  await admin.from('ai_usage').update({ model }).eq('id', data);
-  return data as string;
+  return data as Record<'practice_grade' | 'practice_transcription' | 'practice_audio', string>;
+}
+
+async function recordPracticeCost(
+  reservation: string,
+  cents: number | null,
+  tokens?: {
+    input_tokens: number;
+    output_tokens: number;
+  },
+) {
+  if (cents === null && !tokens) return;
+  const { error } = await admin
+    .from('ai_usage')
+    .update({ ...tokens, actual_cents: cents })
+    .eq('id', reservation)
+    .is('actual_cents', null);
+  if (error) console.error('Could not reconcile practice usage', error.code);
+}
+
+function practiceGradePrompt(exercise: Exercise, response: string) {
+  const prompt = gradePrompt(exercise, response);
+  if (new TextEncoder().encode(JSON.stringify(prompt)).length > gradePromptByteLimit)
+    throw new PracticeError('This answer is too long for AI feedback. Try a shorter answer.');
+  return prompt;
 }
 
 async function requestBytes(req: Request, limit: number) {
@@ -93,6 +117,7 @@ async function openAiRequest(
   responseFormat: unknown,
   reservation: string,
   maxCompletionTokens: number,
+  meterPractice = false,
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -121,13 +146,21 @@ async function openAiRequest(
     const data = await res.json();
     const usage = data?.usage;
     if (Number.isInteger(usage?.prompt_tokens) && Number.isInteger(usage?.completion_tokens)) {
+      const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
+      const billedModel = typeof data.model === 'string' ? data.model : model;
+      const cost =
+        meterPractice &&
+        (billedModel === practiceModels.grade || /^gpt-4o-mini-\d{4}-\d{2}-\d{2}$/.test(billedModel))
+          ? gradeCost(usage.prompt_tokens, usage.completion_tokens, cached)
+          : null;
       const { error } = await admin
         .from('ai_usage')
         .update({
-          model: typeof data.model === 'string' ? data.model : model,
+          model: billedModel,
           input_tokens: usage.prompt_tokens,
-          cached_input_tokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+          cached_input_tokens: cached,
           output_tokens: usage.completion_tokens,
+          ...(cost !== null ? { actual_cents: cost } : {}),
         })
         .eq('id', reservation);
       if (error) console.error('Could not record AI token usage', error.code);
@@ -165,9 +198,12 @@ async function callOpenAiJson(
     throw e;
   }
 }
-async function evaluate(exercise: Exercise, response: string, reservation: string, transcript?: string) {
+async function evaluate(
+  { system, user, schema }: ReturnType<typeof gradePrompt>,
+  reservation: string,
+  transcript?: string,
+) {
   try {
-    const { system, user, schema } = gradePrompt(exercise, response);
     const raw = await openAiRequest(
       practiceKey!,
       practiceText,
@@ -175,7 +211,8 @@ async function evaluate(exercise: Exercise, response: string, reservation: strin
       user,
       { type: 'json_schema', json_schema: { name: 'practice_grade', strict: true, schema } },
       reservation,
-      512,
+      gradeOutputLimit,
+      true,
     );
     const grade = parseEvaluation(raw, transcript);
     if (grade) return grade;
@@ -232,7 +269,7 @@ Deno.serve(async (req) => {
   try {
     const contentType = req.headers.get('content-type') ?? '';
     const multipart = contentType.startsWith('multipart/form-data;');
-    const raw = await requestBytes(req, multipart ? practiceAudioLimit + 9000 : 9000);
+    const raw = await requestBytes(req, multipart ? recordingByteLimit + 9000 : 9000);
     if (!raw) return json({ error: 'Request too large' }, 413);
     const form = multipart
       ? await new Response(raw, { headers: { 'Content-Type': contentType } }).formData()
@@ -297,22 +334,20 @@ Deno.serve(async (req) => {
           const exercise = currentExercise(state, body.session_id, body.exercise_id);
           if (!exercise.audio || exercise.audio.length > 240)
             return json({ error: 'No audio for this exercise' }, 400);
-          if (!practiceKey) return json({ error: 'AI listening audio is not enabled yet.' }, 503);
+          if (!practiceKey || speechModel !== practiceModels.audio)
+            return json({ error: 'AI listening audio is unavailable.' }, 503);
           const text = exercise.audio;
           const cacheKey = JSON.stringify([exercise.register, text]);
           let pending = speechCache.get(cacheKey);
           if (!pending) {
             pending = (async () => {
-              const reservation = await reservePractice(user.id, 'practice_audio', speechModel, 2);
+              const { practice_audio: reservation } = await reservePractice(user.id, 'listening');
               const speech = await synthesize(practiceKey, speechModel, text, exercise.register);
-              if (Number.isInteger(speech.inputTokens) && Number.isInteger(speech.outputTokens))
-                await admin
-                  .from('ai_usage')
-                  .update({
-                    input_tokens: speech.inputTokens,
-                    output_tokens: speech.outputTokens,
-                  })
-                  .eq('id', reservation);
+              const tokens =
+                speech.inputTokens !== undefined && speech.outputTokens !== undefined
+                  ? { input_tokens: speech.inputTokens, output_tokens: speech.outputTokens }
+                  : undefined;
+              await recordPracticeCost(reservation, audioCost(speech.usage), tokens);
               return speech.wav;
             })();
             speechCache.set(cacheKey, pending);
@@ -338,48 +373,49 @@ Deno.serve(async (req) => {
             (speaking ||
               (!command.skip && !command.revealed && needsLanguageGrade(exercise, command.response)))
           ) {
-            if (!practiceKey)
-              throw new PracticeError('AI feedback is not enabled yet. You can skip without a score.');
-            let transcript: string | undefined;
+            if (
+              !practiceKey ||
+              practiceText !== practiceModels.grade ||
+              (speaking && transcriptionModel !== practiceModels.transcription)
+            )
+              throw new PracticeError('AI feedback is unavailable. You can skip without a score.');
             if (speaking) {
-              const file = recordingFile(form?.get('recording') ?? null);
+              const file = await recordingFile(form?.get('recording') ?? null);
               if (!file || command.revealed)
-                return json({ error: 'Record a short answer before checking.' }, 400);
-              // Reserve both parts before submitting the recording, so a budget failure cannot leave half a grade.
-              const gradeReservation = await reservePractice(user.id, 'practice_grade', practiceText);
-              let recordingSent = false;
+                return json({ error: 'Record a new answer (up to 15 seconds) before checking.' }, 400);
+              const reservations = await reservePractice(user.id, 'speaking');
+              const gradeReservation = reservations.practice_grade;
+              let speech;
               try {
-                const reservation = await reservePractice(
-                  user.id,
-                  'practice_transcription',
-                  transcriptionModel,
-                );
-                recordingSent = true;
-                const speech = await transcribe(practiceKey, transcriptionModel, file);
-                transcript = speech.transcript;
-                if (Number.isInteger(speech.inputTokens) && Number.isInteger(speech.outputTokens))
-                  await admin
-                    .from('ai_usage')
-                    .update({
-                      input_tokens: speech.inputTokens,
-                      output_tokens: speech.outputTokens,
-                    })
-                    .eq('id', reservation);
-              } catch (error) {
+                speech = await transcribe(practiceKey, transcriptionModel, file);
+              } catch {
+                // The grader was never called; the transcription attempt may still be billed.
                 await admin.from('ai_usage').delete().eq('id', gradeReservation);
-                if (!recordingSent && error instanceof PracticeError) throw error;
                 throw new PracticeError(
                   'Could not transcribe your recording. Try again or record another answer.',
                 );
               }
+              await recordPracticeCost(
+                reservations.practice_transcription,
+                transcriptionCost(speech.seconds),
+              );
+              const transcript = speech.transcript;
               if (!transcript) {
                 await admin.from('ai_usage').delete().eq('id', gradeReservation);
                 return json({ error: 'No clear speech was detected. Please record again.' }, 422);
               }
-              evaluation = await evaluate(exercise, transcript, gradeReservation, transcript);
+              let prompt: ReturnType<typeof practiceGradePrompt>;
+              try {
+                prompt = practiceGradePrompt(exercise, transcript);
+              } catch (error) {
+                await admin.from('ai_usage').delete().eq('id', gradeReservation);
+                throw error;
+              }
+              evaluation = await evaluate(prompt, gradeReservation, transcript);
             } else {
-              const reservation = await reservePractice(user.id, 'practice_grade', practiceText);
-              evaluation = await evaluate(exercise, command.response, reservation);
+              const prompt = practiceGradePrompt(exercise, command.response);
+              const { practice_grade: reservation } = await reservePractice(user.id, 'writing');
+              evaluation = await evaluate(prompt, reservation);
             }
           }
         }
