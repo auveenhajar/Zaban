@@ -19,6 +19,9 @@ Legend: **[verified]** = reproduced/observed this session · **[reported]** = st
 - Verification: 39 unit/SQL tests, 3 preview browser tests, the production build, and both Deno
   typechecks passed. Mobile WebKit with mocked cloud data tested owner-only navigation, invitations,
   status changes, month filtering, token display, and the single password-reset button.
+- Migration `20261226100000` and the updated API are live. Hosted grants confirm the browser role
+  cannot execute the report, and production still has exactly one active claimed owner and no
+  learner accounts. Pages run `51927404094` published `5a04ad5`; the live site serves the new assets.
 
 ## Account recovery and mobile layout (2026-12-26)
 
